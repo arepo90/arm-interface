@@ -1,0 +1,51 @@
+{
+  "_about": "The twin's geometry and which finger(s) each servo drives. Edit, then reload the page (no rebuild). Lengths in metres, angles in degrees. Hand frame: wrist at the origin, fingers along +y, palm facing +z, thumb toward +x. See README.md, 'The twin'.",
+
+  "_mapping": "CONFIRMED by the user (2026-11-26): M1 thumb, M2 index + middle, M3 ring + little. 'servo' per finger says which servo drives it.",
+
+  "servos": {
+    "_about": "closedDeg: the servo angle that means closure 1, used until telemetry brings the closed limit. closure = servo angle / closed limit.",
+    "1": { "closedDeg": 168.9 },
+    "2": { "closedDeg": 175.3 },
+    "3": { "closedDeg": 166.5 }
+  },
+
+  "palm": { "size": [0.086, 0.095, 0.028], "center": [0, 0.0475, 0], "radius": 0.012 },
+
+  "fingers": [
+    {
+      "name": "thumb", "servo": 1,
+      "base": [0.036, 0.026, 0.010], "points": [0.62, 0.72, 0.30], "curls": [-0.70, 0.10, 0.70],
+      "radius": 0.0105,
+      "joints": [{ "length": 0.038, "maxDeg": 40 }, { "length": 0.032, "maxDeg": 55 }, { "length": 0.026, "maxDeg": 55 }]
+    },
+    {
+      "name": "index", "servo": 2,
+      "base": [0.030, 0.093, 0], "points": [0.06, 1, 0], "curls": [0, 0, 1],
+      "radius": 0.0095,
+      "joints": [{ "length": 0.044, "maxDeg": 75 }, { "length": 0.026, "maxDeg": 95 }, { "length": 0.020, "maxDeg": 65 }]
+    },
+    {
+      "name": "middle", "servo": 2,
+      "base": [0.010, 0.097, 0], "points": [0, 1, 0], "curls": [0, 0, 1],
+      "radius": 0.0098,
+      "joints": [{ "length": 0.048, "maxDeg": 75 }, { "length": 0.029, "maxDeg": 95 }, { "length": 0.021, "maxDeg": 65 }]
+    },
+    {
+      "name": "ring", "servo": 3,
+      "base": [-0.010, 0.094, 0], "points": [-0.05, 1, 0], "curls": [0, 0, 1],
+      "radius": 0.0092,
+      "joints": [{ "length": 0.045, "maxDeg": 75 }, { "length": 0.027, "maxDeg": 95 }, { "length": 0.020, "maxDeg": 65 }]
+    },
+    {
+      "name": "little", "servo": 3,
+      "base": [-0.029, 0.088, 0], "points": [-0.12, 1, 0], "curls": [0, 0, 1],
+      "radius": 0.0080,
+      "joints": [{ "length": 0.036, "maxDeg": 75 }, { "length": 0.021, "maxDeg": 95 }, { "length": 0.018, "maxDeg": 65 }]
+    }
+  ],
+
+  "colors": { "_about": "Fingertip colour by torque on the object: grey, amber, red at fingertipMaxNm.", "fingertipMaxNm": 0.8 },
+
+  "model": null
+}

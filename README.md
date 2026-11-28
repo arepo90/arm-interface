@@ -1,0 +1,190 @@
+# Brazo companion
+
+A phone app (a web page you can install, a PWA) to watch and command the robotic hand: its state,
+a 3D twin, each motor's current and torques, and the voice, elbow (magnet) and EMG inputs, with
+their thresholds tuned live. It talks to the display board's ESP32 over Bluetooth LE; the ESP32
+passes everything to the Teensy over the I2C bus (the phone link, `../teensy_reg/src/hand_link.h`).
+
+The hand works without it. Every limit and check stays in the Teensy; the app only sends the
+Teensy's USB command lines (and asks the ESP32 for the streams the screen shows).
+
+```
+phone (Chrome) ⇄ Bluetooth LE ⇄ ESP32 "Brazo" ⇄ I2C ⇄ Teensy
+laptop (Firefox) ⇄ ws://127.0.0.1:8766 ⇄ tools/ble_bridge.py ⇄ Bluetooth LE ⇄ ESP32 ...
+```
+
+## Run it
+
+Node 22 or newer.
+
+```bash
+npm i
+npm run dev          # http://localhost:5174
+```
+
+Open http://localhost:5174/?demo for the demo: a simulated hand in the browser (the elbow bends
+and the fingers grip a bottle, voice words now and then, an EMG clench every few seconds). Its
+frames are encoded byte for byte as the ESP32's and go through the same decoder, so everything
+in the app works on it; it says "Demo" in the connection chip. Without `?demo` the Hand view
+offers the three ways to connect, and the app reconnects to the last one used at the next start.
+
+`npm run dev -- --host` serves it to the local network too (but see the phone section: Bluetooth
+needs https).
+
+| Command | Does |
+| --- | --- |
+| `npm run dev` | Development server, port 5174 |
+| `npm run build` | Type check, then the site in `dist/` (with the service worker) |
+| `npm run preview` | Serves `dist/` (port 4174) |
+| `npm test` | Unit tests (vitest) |
+| `npm run e2e` | End-to-end test in headless Chromium, screenshots in `docs/screenshots/` |
+| `npm run typecheck` | `tsc` only |
+| `npm run icons` | The PNG icons from `public/icon.svg` |
+
+## On the laptop (the bridge)
+
+Firefox has no Web Bluetooth. Run the bridge (`tools/README.md`), then Connect → Laptop bridge
+(`ws://127.0.0.1:8766`, editable, remembered):
+
+```bash
+python3 tools/ble_bridge.py          # finds "Brazo", relays; --sim for a fake hand
+```
+
+The bridge's state (scanning, connecting, connected, MTU) shows in the connection sheet; the app
+waits for "connected" before it asks for streams.
+
+## On the phone
+
+Chrome on Android, from an **https** address (Web Bluetooth needs a secure page; `localhost`
+counts as secure, a LAN address does not): the Cloudflare Pages site below. Connect → Bluetooth
+shows Chrome's chooser; pick **Brazo**. The ESP32 is open (no PIN). The app reconnects by itself
+when the link drops (backoff up to 10 s), and at the next start to the same board without the
+chooser where Chrome allows it (`navigator.bluetooth.getDevices`). "Add to Home screen" installs
+it; it then opens offline too (the demo works offline).
+
+iOS Safari has no Web Bluetooth.
+
+## Deploy (Cloudflare Pages)
+
+The repository is `arm-interface` (this folder). In Cloudflare Pages: connect the repository,
+framework preset none, **build command `npm run build`**, **output directory `dist`**. The Node
+version comes from `.node-version` (22). The site works at the domain root (and in a folder: the
+build uses relative paths). `public/_headers` keeps `sw.js` and `hand.config.json` uncached and the
+hashed assets cached forever.
+
+After a deploy, an open app picks up the new version at its next start (the service worker
+caches the app shell; `hand.config.json` is always fetched fresh when online).
+
+## The views
+
+- **Hand**: what the hand does, as one word (the e-ink screen's: NO POWER, HOMING, CLOSING,
+  OPENING, GRIPPING, CHECK HAND, HOLDING, OPEN, MOTORS OFF); the twin (solid at the measured
+  angles, a translucent ghost at the targets, fingertips coloured by the torque on the object);
+  a bar per servo (% of its closed limit, a tick at the target); Close (`grab`), Open (`release`),
+  STOP (`stop`), Homeall and Park (each asks first), the grip (`grip x.xx` when released, up to
+  `grip_max`). The connection chip opens the link's details: the ESP32's status (Teensy alive,
+  queued commands, bad I2C packets, MTU, uptime).
+- **Motors**: a card per servo: link and mode, flags, the angle against its target and closed
+  limit, current with its last 20 s, motor torque and torque on the object, duty, temperature,
+  supply, alarm; Enable, Free, Stop, Move (to an angle).
+- **Inputs / Voice**: the spectrogram the network hears (40 mel bands, 5 s), the 20 class
+  probabilities with the threshold (drag it: `set voice_threshold`), the wake window, the mic level
+  against the noise floor, the words heard; voice on/off.
+- **Inputs / Elbow**: X, Y, Z and |B| for 10 s with the open and closed thresholds (drag the pills:
+  `set hall_open`, `set hall_closed`), the closure, the curve that maps |B| to closure with
+  `hall_gamma` and `hall_dead`, calibration where the arm is now (`hall open` / `hall closed`,
+  after saying how the arm must be); elbow on/off.
+- **Inputs / EMG**: the raw signal (500 Hz, 10 s), the clench detector's envelope against its
+  threshold, the clenches it reported, its six parameters; EMG on/off. EMG acts as a button
+  (a clench toggles open / grasp); priority voice > EMG > magnet. The sensor is not connected yet.
+- **Console**: every line from the hand (filters), a command line with history (↑ ↓), quick
+  commands.
+
+Data older than 1.5 s is greyed ("no data"). The app asks only for what the visible view shows:
+`@period 50` under the twin and 100 elsewhere, `@streams` 1 (voice) plus 2 (spectrogram) on Voice,
+4 (field) on Elbow, 8 (EMG) on EMG; `@period 1000` and `@streams 0` while the page is hidden.
+Canvases draw only while their view is open; the twin stops rendering when off screen.
+
+## Tuning and saving
+
+Every change acts at once (`set <name> <value>`), and its reply shows in place (`OK set`, or the
+`ERR` with the allowed range). Values come from the firmware's `P` lines (its hello on connect
+brings the input settings; a missing one is asked with a read-only `get <name>`).
+
+**Save settings** sends `save`, which writes flash. The firmware refuses while any servo is under
+its control, so the app asks first: *Saving writes flash and needs the motors released. Free the
+hand (the fingers relax), save, then Homeall or Enable again.* With motors active it sends `free`
+then `save`.
+
+## The twin
+
+`public/hand.config.json` describes it; edit and reload (no rebuild; `?config=<file>` loads
+another). Lengths in metres, angles in degrees; hand frame: wrist at the origin, fingers along +y,
+palm toward +z, thumb toward +x.
+
+- `servos.<id>.closedDeg`: the angle meaning "closed" until telemetry brings the closed limit.
+- `fingers[]`: `servo` (which servo pulls it: **M1 thumb, M2 index + middle, M3 ring + little**,
+  confirmed), `base`, `points` (the open finger's direction), `curls` (the way the tip moves when
+  it starts closing), `radius`, `joints[]` (`length`, `maxDeg` at full closure). A finger's joints
+  bend in proportion to its servo's closure (angle / closed limit).
+- `colors.fingertipMaxNm`: the torque on the object that turns a fingertip red.
+- `model`: `null` for the drawn hand, or the CAD:
+
+```json
+"model": {
+  "url": "hand.glb",
+  "scale": 0.001,
+  "axis": [1, 0, 0],
+  "links": { "thumb": ["thumb_1", "thumb_2", "thumb_3"], "index": ["index_1", "index_2", "index_3"], "...": [] }
+}
+```
+
+To bring the CAD in: export it (STEP → glTF binary, e.g. with Blender or FreeCAD) with **one node
+per finger link, its origin on that link's joint**, the hand open as the rest pose; put the `.glb`
+in `public/`; name the nodes in `links` (per finger, from the palm out). Each link turns about
+`axis` (in its own frame) by its joint's angle on top of its pose in the file; the ghost is a copy
+of the fingers. `scale` 0.001 for a model in millimetres. A wrong node name is reported in the
+browser's console; the rest still works. The e2e test drives a generated GLB this way
+(`test/glb.mjs`). Without WebGL the app shows a 2D side view instead.
+
+## Code
+
+```
+index.html, vite.config.ts   the page; Vite (port 5174), vitest, and the service worker's file list
+public/                      hand.config.json, manifest, icons, Cloudflare's _headers
+src/link.ts                  the protocol: frames -> numbers (and back, for the demo and tests), the stream parser
+src/transport.ts             Web Bluetooth (Nordic UART), the WebSocket bridge
+src/demo.ts                  the simulated hand (the same frames, the same answers to commands)
+src/conn.ts                  one connection: bytes -> store and buffers, the streams each view asks for
+src/store.ts, buffers.ts     app state (zustand); the fast streams in rings, read by the canvases
+src/App.tsx, views/          the shell and the views
+src/ui/                      the small kit: sheets, switches, the live chart with draggable thresholds, a setting
+src/twin/                    the 3D twin (three.js, loaded lazily), its config, the 2D fallback
+src/sw.js                    the service worker (offline app shell)
+test/                        unit tests (vitest), e2e.mjs (Chromium), glb.mjs (a stand-in CAD model)
+tools/                       ble_bridge.py for the laptop (its own README)
+```
+
+The protocol is `../teensy_reg/src/hand_link.h` (the contract) and the Teensy's USB commands
+(`../teensy_reg/ARCHITECTURE.md` §7, §8). `src/link.ts` mirrors the header's offsets.
+
+## Tested
+
+- `npx tsc -p .` and `npm run build` clean.
+- `npm test`: the decoder against frames built byte by byte from `hand_link.h`'s offsets (`T`,
+  `V`, `F`, `H`, `G`, `M`, `E` with its 12 status bytes), the encoders giving the same bytes, the
+  stream parser across notifications of 20 and 182 bytes (MTU 23 and 185), several frames in one,
+  starting mid-frame and resyncing after garbage; the buffers; the demo's frames at the firmware's
+  rates through the decoder, byte-exact round trips, and its answers (`set` ranges, `save` refused
+  while active, the ESP32's `@` replies, the hello's P lines). And the fixtures (`test/fixtures`):
+  `phone.jsonl`, the Teensy firmware's packets on the simulated hand with the values the rig decoded
+  (`make -C ../teensy_reg/test/main fixture`), and `sim.jsonl`, `tools/ble_bridge.py --sim`'s
+  frames (`python3 -I tools/test_decode.py --write`): every field, and read back at MTU 23 / 185 / 247.
+  `python3 -I tools/test_decode.py` checks the bridge's decoders on the same fixtures.
+- `npm run e2e`: headless Chromium with WebGL on SwiftShader, the demo at 390 × 844 and 1280 × 800,
+  dark and light: every view and segment, the `@period` / `@streams` each one sends, dragging the
+  voice and elbow thresholds (`set ...` answered `OK set`), the EMG switch and a clench reported,
+  the save flow (`free`, `save`, `OK save`), a console command, Homeall; no console errors; the 2D
+  fallback without WebGL; a GLB model through `?config=`; the production build opening offline.
+  Screenshots: `docs/screenshots/`.
+- Not yet: a real phone, the real ESP32 and Teensy (the phone link has run on the PC only).

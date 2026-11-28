@@ -1,0 +1,7 @@
+node_modules/
+dist/
+test-results/
+coverage/
+*.log
+.DS_Store
+__pycache__/
