@@ -411,7 +411,7 @@ export class DemoHand {
         }
         if (c === "emg" && !w[1]) {
           const d = this.emgDet;
-          this.msg(`# emg ${this.p.in_emg ? "on" : "off"}: level ${d.env.toFixed(0)}, resting ${d.rest.toFixed(0)}, threshold ${d.threshold(this.p).toFixed(0)} counts (pin 14)`);
+          this.msg(`# emg ${this.p.in_emg ? "on" : "off"}: level ${d.env.toFixed(0)}, resting ${d.rest.toFixed(0)}, threshold ${d.threshold(this.p).toFixed(0)} counts (pin 38)`);
           return ok("emg");
         }
         if (w[1] !== "on" && w[1] !== "off") break;
