@@ -53,7 +53,7 @@ export const DO_HOLDING = 6;
 export const DO_OPEN = 7;
 export const DO_MOTORS_OFF = 8;
 // HL_ELBOW_*
-export const ELBOW = ["off", "no sensor", "not calibrated", "following", "paused", "bend it", "straighten"];
+export const ELBOW = ["off", "no sensor", "not calibrated", "following", "paused", "bend it", "straighten", "held"];
 // hc_mode, and the servo links
 export const MODES = ["off", "hold", "open", "home", "torque", "cal", "approach", "grip", "release", "track", "find"];
 export const LINKS = ["offline", "idle", "active"];
