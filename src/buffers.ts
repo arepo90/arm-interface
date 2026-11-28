@@ -97,6 +97,8 @@ export const track = new Track();
 // Motor current per servo, 20 s: local time (s), mA x 3.
 export const currents = new Ring(512, 4);
 
+const PAUSE_MS = 1000; // streams send a packet every 40-50 ms: a second without one is a pause
+
 // A stream of readings that arrive in packets: when the newest came, so a chart can scroll
 // smoothly one packet behind instead of jumping a packet at a time.
 export class Stream extends Ring {
@@ -108,8 +110,10 @@ export class Stream extends Ring {
     super(size, width);
   }
 
-  // A packet's first reading number: the readings lost before it become NaN rows.
+  // A packet's first reading number: the readings lost before it become NaN rows. After a pause
+  // (the view was closed, the link was down) the chart starts afresh: no old readings beside new ones.
   gap(n: number) {
+    if (this.lastAt && performance.now() - this.lastAt > PAUSE_MS) this.clear();
     const missed = this.next < 0 ? 0 : (n - this.next + 256) & 255;
     if (missed > 0 && missed < 50) for (let i = 0; i < missed; i++) this.row(new Array(this.width).fill(NaN));
   }
@@ -159,7 +163,12 @@ let emgThr = NaN;
 export const clenches: number[] = [];
 
 export function pushEmg(n: number, env: number, thr: number, raw: number[]) {
+  const before = emg.total;
   emg.gap(n);
+  if (emg.total < before) {  // cleared after a pause: the old clench marks go too
+    clenches.length = 0;
+    emgEnv = emgThr = NaN;
+  }
   const e0 = Number.isNaN(emgEnv) ? env : emgEnv;
   const t0 = Number.isNaN(emgThr) ? thr : emgThr;
   raw.forEach((x, i) => {
