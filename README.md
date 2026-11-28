@@ -23,10 +23,11 @@ npm run dev          # http://localhost:5174
 ```
 
 Open http://localhost:5174/?demo for the demo: a simulated hand in the browser (the elbow bends
-and the fingers grip a bottle, voice words now and then, an EMG clench every few seconds). Its
-frames are encoded byte for byte as the ESP32's and go through the same decoder, so everything
-in the app works on it; it says "Demo" in the connection chip. Without `?demo` the Hand view
-offers the three ways to connect, and the app reconnects to the last one used at the next start.
+and the fingers grip a bottle, voice words now and then, an EMG resting near 1800 counts with a
+clench every few seconds). Its frames are encoded byte for byte as the ESP32's and go through the
+same decoder, so everything in the app works on it; it says "Demo" in the connection chip.
+Without `?demo` the Hand view offers the three ways to connect, and the app reconnects to the
+last one used at the next start.
 
 `npm run dev -- --host` serves it to the local network too (but see the phone section: Bluetooth
 needs https).
@@ -96,9 +97,14 @@ caches the app shell; `hand.config.json` is always fetched fresh when online).
   `set hall_open`, `set hall_closed`), the closure, the curve that maps |B| to closure with
   `hall_gamma` and `hall_dead`, calibration where the arm is now (`hall open` / `hall closed`,
   after saying how the arm must be); elbow on/off.
-- **Inputs / EMG**: the raw signal (500 Hz, 10 s), the clench detector's envelope against its
-  threshold, the clenches it reported, its six parameters; EMG on/off. EMG acts as a button
-  (a clench toggles open / grasp); priority voice > EMG > magnet. The sensor is not connected yet.
+- **Inputs / EMG**: the signal raw and smoothed (pin 38, 500 Hz, 10 s, ADC counts; the axis
+  follows the signal and the lines) with the relax and clench lines (drag the pills: `set
+  emg_relax`, `set emg_clench`; clench stays above relax), the clenches reported, the level and
+  "relaxed / between / clenched / not calibrated"; Set relaxed (the mean of the last second) and
+  Set clenched (its peak, while clenching) put relax 30 % and clench 60 % of the way from rest to
+  peak (one of them alone: 3 % of 4095 beside it); Smoothing, Hold and Min. gap; EMG on/off. A
+  clench (above clench for Hold, after Min. gap, then below relax again) toggles open / grasp;
+  priority voice > EMG > magnet.
 - **Console**: every line from the hand (filters), a command line with history (↑ ↓), quick
   commands.
 
@@ -116,8 +122,9 @@ brings the input settings; a missing one is asked with a read-only `get <name>`)
 Each input ends with **Reset** and **Save**. **Reset** sets that input's settings back to the
 firmware's built-in values (`default_settings()` in `../teensy_reg/src/main.c`, in `DEFAULTS` in
 `src/link.ts`), live and not saved, after a list of what changes: voice `voice_threshold`; elbow
-`hall_open`, `hall_closed`, `hall_gamma`, `hall_dead`, `hall_tau`; EMG `emg_ratio`, `emg_min`,
-`emg_hold`, `emg_rise`, `emg_refractory`, `emg_env_tau`. The on/off switches stay as they are.
+`hall_open`, `hall_closed`, `hall_gamma`, `hall_dead`, `hall_tau`; EMG `emg_clench`, `emg_relax`
+(0 and 0: not calibrated), `emg_env_tau`, `emg_hold`, `emg_refractory`. The on/off switches stay
+as they are.
 
 **Save** sends `save`, which writes flash. The firmware refuses while any servo is under
 its control, so the app asks first: *Saving writes flash and needs the motors released. Free the
@@ -195,6 +202,8 @@ The protocol is `../teensy_reg/src/hand_link.h` (the contract) and the Teensy's 
   first screen, sheets locking the page and pulled down by their handle (touch on the phones, the
   mouse on the laptop; a short pull springs back, a flick closes), dragging the voice and elbow
   thresholds (`set ...` answered `OK set`), the elbow's Reset, the EMG switch and a clench reported,
+  the EMG lines on the chart near the signal, dragged (clench stopped above relax), Set relaxed /
+  Set clenched, its sliders and Reset,
   the save flow (`free`, `save`, `OK save`), a console command, Homeall, Free; no console errors; the 2D
   fallback without WebGL; a GLB model through `?config=`; the production build opening offline.
   Screenshots: `docs/screenshots/`.

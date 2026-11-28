@@ -84,7 +84,7 @@ describe("the fast streams' buffers", () => {
     expect(field.data[field.at(0) + 3]).toBe(1);
   });
 
-  it("interpolates the EMG envelope and threshold across a packet", () => {
+  it("interpolates the smoothed EMG and the clench line across a packet", () => {
     emg.clear();
     pushEmg(0, 10, 30, new Array(20).fill(400));
     pushEmg(20, 30, 50, new Array(20).fill(400));

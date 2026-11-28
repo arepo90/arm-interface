@@ -72,12 +72,11 @@ export const DEFAULTS: Record<string, [number, string]> = {
   hall_gamma: [1, ""],
   hall_dead: [5, "%"],
   hall_tau: [30, "ms"],
-  emg_ratio: [3, ""],
-  emg_min: [20, "counts"],
-  emg_hold: [30, "ms"],
-  emg_rise: [300, "ms"],
-  emg_refractory: [800, "ms"],
+  emg_clench: [0, "counts"],
+  emg_relax: [0, "counts"],
   emg_env_tau: [50, "ms"],
+  emg_hold: [30, "ms"],
+  emg_refractory: [800, "ms"],
 };
 
 export interface Servo {
@@ -108,8 +107,8 @@ export interface Telemetry {
   field: number; // filtered |B|, mT
   battery: number | null; // %
   load: number; // loop()'s CPU load, %
-  emg: number;
-  emgThr: number;
+  emg: number; // the EMG signal smoothed (emg_env_tau), ADC counts
+  emgThr: number; // the clench line, emg_clench (0: not calibrated)
   grip: number; // the grip setting, N*m
   gripMax: number;
   heard: number | null; // WORDS index of the last command word
@@ -139,8 +138,8 @@ export interface Field {
 
 export interface Emg {
   n: number; // the first reading's number (wraps at 256)
-  env: number; // the clench detector's envelope at the last reading, ADC counts
-  thr: number; // its threshold
+  env: number; // the signal smoothed (emg_env_tau) at the last reading, ADC counts
+  thr: number; // the clench line, emg_clench (0: not calibrated)
   raw: number[]; // G_SAMPLES readings (500 Hz), 12-bit ADC counts
 }
 
@@ -171,6 +170,23 @@ export function hallClosure(b: number, open: number, closed: number, dead: numbe
   const d = Math.min(Math.max(dead, 0), 0.45);
   const x = Math.min(Math.max(((b - open) / (closed - open) - d) / (1 - 2 * d), 0), 1);
   return gamma > 0 && gamma !== 1 ? x ** gamma : x;
+}
+
+// The EMG view's Set relaxed / Set clenched: the lines from the resting level (the smoothed
+// signal's mean over 1 s) and the peak (its max over 1 s), null when not recorded. Both known:
+// relax 30 % and clench 60 % of the way from rest to peak; one: 3 % of the ADC's 4095 beside it.
+export function emgLines(rest: number | null, peak: number | null): { relax?: number; clench?: number } {
+  if (rest !== null && peak !== null) return { relax: Math.round(rest + 0.3 * (peak - rest)), clench: Math.round(rest + 0.6 * (peak - rest)) };
+  if (rest !== null) return { relax: Math.round(rest + 0.03 * 4095) };
+  if (peak !== null) return { clench: Math.round(peak - 0.03 * 4095) };
+  return {};
+}
+
+export const EMG_GAP = 20; // counts: a dragged line keeps the clench line this far above relax
+
+// Where each EMG line may be dragged: clench above relax, relax below clench (once clench is set).
+export function emgRange(relax: number, clench: number): { clench: [number, number]; relax: [number, number] } {
+  return { clench: [relax + EMG_GAP, 4095], relax: [0, clench > 0 ? Math.max(0, clench - EMG_GAP) : 4095] };
 }
 
 // ---- decoding --------------------------------------------------------------------------------

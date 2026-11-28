@@ -2,8 +2,9 @@
 // phone's 390 x 844, the user's Galaxy S24 FE (411 x 780 with Chrome's address bar) and a laptop's
 // 1280 x 800, the "@period" / "@streams" each view asks for, the Hand view's layout (the twin and the
 // controls on the first screen), sheets pulled down by their handle (finger or mouse) with the page
-// behind kept still, a threshold dragged on each input, reset and save, the light theme, the 2D
-// fallback without WebGL, no console errors; then the production build offline (service worker).
+// behind kept still, a threshold dragged on each input (EMG: both lines, and Set relaxed / Set
+// clenched), reset and save, the light theme, the 2D fallback without WebGL, no console errors; then
+// the production build offline (service worker).
 // Screenshots go to docs/screenshots/.
 // node test/e2e.mjs [--no-build]
 import { mkdirSync, readFileSync } from "node:fs";
@@ -233,7 +234,50 @@ async function run(name, viewport, opts = {}) {
     await page.waitForFunction(() => brazo.state().log.some((l) => l.text.startsWith("# emg: clench")), null, { timeout: 15000 }).catch(() => {});
     await sleep(1500);
     check(await page.evaluate(() => brazo.state().log.some((l) => l.text.startsWith("# emg: clench"))), `${name}: a clench is reported`);
+    const pill = (k) => page.locator(".handle").filter({ hasText: k });
+    {
+      // 300 counts apart: well apart on a range around the signal (~1800), not on one from 0
+      const chart = await page.locator(".chart").boundingBox();
+      const [c, r] = [await pill("clench").boundingBox(), await pill("relax").boundingBox()];
+      const inside = (b) => b.y + b.height / 2 > chart.y && b.y + b.height / 2 < chart.y + chart.height;
+      check(inside(c) && inside(r) && r.y - c.y > 40, `${name}: the clench and relax lines show on the chart, near the signal`);
+    }
     await shot("emg");
+    const sets = async (from) => (await sent(page)).slice(from).filter((l) => l.startsWith("set "));
+    await drag(page, pill("relax"), 0, 20);
+    await sleep(700);
+    check((await sent(page)).some((l) => /^set emg_relax \d+$/.test(l)) && (await lastReply(page, "set")) === "OK set", `${name}: dragging the relax line sends set emg_relax`);
+    const relax = await page.evaluate(() => brazo.state().settings.emg_relax);
+    await drag(page, pill("clench"), 0, 300);
+    await sleep(700);
+    check((await sent(page)).includes(`set emg_clench ${relax + 20}`), `${name}: dragged far down, the clench line stops just above relax (set emg_clench ${relax + 20})`);
+    let from = (await sent(page)).length;
+    await page.getByRole("button", { name: "Set relaxed" }).click();
+    await sleep(600);
+    let got = await sets(from);
+    check(got.length === 1 && /^set emg_relax \d+$/.test(got[0]), `${name}: Set relaxed sends set emg_relax`);
+    await page.waitForFunction(() => brazo.state().t.emg > 2350, null, { timeout: 15000 }).catch(() => {});
+    from = (await sent(page)).length;
+    await page.getByRole("button", { name: "Set clenched" }).click();
+    await sleep(600);
+    got = await sets(from);
+    const v = Object.fromEntries(got.map((l) => [l.split(" ")[1], Number(l.split(" ")[2])]));
+    check(got.length === 2 && v.emg_relax > 1700 && v.emg_clench > v.emg_relax, `${name}: Set clenched (in a clench) sends both lines, clench above relax (${got.join(", ")})`);
+    for (const p of ["Smoothing", "Hold", "Min. gap"]) await page.getByRole("button", { name: `${p} up` }).click();
+    await sleep(900);
+    got = await sent(page);
+    check(["set emg_env_tau 55", "set emg_hold 35", "set emg_refractory 850"].every((l) => got.includes(l)), `${name}: the EMG sliders send set emg_env_tau, emg_hold, emg_refractory`);
+    await page.getByRole("button", { name: "Reset", exact: true }).click();
+    await sleep(400);
+    const listedEmg = await page.getByRole("dialog").innerText();
+    check(["emg_clench", "emg_relax", "emg_env_tau", "emg_hold", "emg_refractory"].every((n) => listedEmg.includes(n)) && !/emg_(ratio|min|rise)/.test(listedEmg),
+      `${name}: the EMG's Reset lists its five settings`);
+    await page.getByRole("dialog").getByRole("button", { name: "Reset" }).click();
+    await sleep(800);
+    got = await sent(page);
+    check(["set emg_clench 0", "set emg_relax 0", "set emg_env_tau 50", "set emg_hold 30", "set emg_refractory 800"].every((l) => got.includes(l)),
+      `${name}: ... then sets the built-in values`);
+    check(await page.getByText("Not calibrated", { exact: true }).isVisible(), `${name}: ... and the EMG is not calibrated`);
 
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await sleep(400);

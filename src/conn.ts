@@ -15,7 +15,7 @@ export const STALE_MS = 1500;
 export const VIEW_SETTINGS: Partial<Record<ViewName, string[]>> = {
   voice: ["voice_threshold"],
   elbow: ["hall_open", "hall_closed", "hall_gamma", "hall_dead"],
-  emg: ["emg_ratio", "emg_min", "emg_hold", "emg_rise", "emg_refractory", "emg_env_tau"],
+  emg: ["emg_clench", "emg_relax", "emg_env_tau", "emg_hold", "emg_refractory"],
 };
 const HELLO_MS = 3000; // time the hello takes to arrive
 

@@ -2,8 +2,8 @@
 // link.ts's encoders), and the encoders against the same bytes.
 import { describe, expect, it } from "vitest";
 import {
-  ACTIONS, DO_GRIPPING, ELBOW, Lines, WORDS, decodeFrame, encodeE, encodeG, encodeH, encodeT, encodeV, hallClosure,
-  type Frame,
+  ACTIONS, DO_GRIPPING, ELBOW, EMG_GAP, Lines, WORDS, decodeFrame, emgLines, emgRange, encodeE, encodeG, encodeH, encodeT,
+  encodeV, hallClosure, type Frame,
 } from "../src/link";
 
 const put16 = (b: Uint8Array, o: number, v: number) => {
@@ -244,5 +244,20 @@ describe("the elbow's mapping (lib/handin hi_hall_step)", () => {
     expect(hallClosure(1.5 + 18.5 * 0.5, 1.5, 20, 0.05, 0.5)).toBeCloseTo(Math.sqrt(0.5));
     expect(hallClosure(1.5 + 18.5 * 0.05, 1.5, 20, 0.05, 1)).toBeCloseTo(0);
     expect(hallClosure(10, 20, 1.5, 0, 1)).toBeCloseTo((10 - 20) / (1.5 - 20)); // a field that shrinks
+  });
+});
+
+describe("the EMG lines", () => {
+  it("Set relaxed / Set clenched: 30 % and 60 % of the way from rest to peak, or 3 % of 4095 beside the one known", () => {
+    expect(emgLines(1800, 2600)).toEqual({ relax: 2040, clench: 2280 });
+    expect(emgLines(1800, null)).toEqual({ relax: 1923 });
+    expect(emgLines(null, 2600)).toEqual({ clench: 2477 });
+    expect(emgLines(null, null)).toEqual({});
+  });
+
+  it("dragged, the clench line stays above the relax line", () => {
+    expect(emgRange(2000, 2300)).toEqual({ clench: [2000 + EMG_GAP, 4095], relax: [0, 2300 - EMG_GAP] });
+    expect(emgRange(1923, 0).relax).toEqual([0, 4095]); // no clench line yet
+    expect(emgRange(0, 0).clench[0]).toBe(EMG_GAP);
   });
 });

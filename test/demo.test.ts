@@ -46,7 +46,7 @@ describe("the demo hand", () => {
     expect(count(frames, "T")).toBeGreaterThanOrEqual(39);
   });
 
-  it("numbers its readings without gaps, and a fake EMG near 400 counts", () => {
+  it("numbers its readings without gaps, and a fake EMG resting near 1800 counts", () => {
     const hand = new DemoHand();
     hand.command("@streams 12");
     const frames = run(hand, 4);
@@ -56,9 +56,10 @@ describe("the demo hand", () => {
     h.slice(1).forEach((x, i) => expect(x.n).toBe((h[i].n + 5) & 255));
     const raw = g.flatMap((x) => x.raw);
     const mean = raw.reduce((a, b) => a + b, 0) / raw.length;
-    expect(mean).toBeGreaterThan(350);
-    expect(mean).toBeLessThan(450);
-    expect(g.at(-1)!.thr).toBeGreaterThan(g.at(-1)!.env);
+    expect(mean).toBeGreaterThan(1750);
+    expect(mean).toBeLessThan(2000);
+    expect(g.at(-1)!.thr).toBe(2300); // the clench line
+    expect(g.at(-1)!.env).toBeGreaterThan(1700); // the signal smoothed
   });
 
   it("round-trips its telemetry byte for byte", () => {
@@ -88,8 +89,8 @@ describe("the demo hand", () => {
     const l = new Lines();
     const lines = run(hand, 0.02).flatMap((f) => (f.type === "M" ? l.push(f.text) : []));
     const names = lines.filter((x) => x.startsWith("P ")).map((x) => x.split(" ")[1]);
-    expect(names).toEqual(["voice_threshold", "hall_open", "hall_closed", "hall_tau", "hall_gamma", "hall_dead", "emg_ratio",
-      "emg_min", "emg_hold", "emg_rise", "emg_refractory", "emg_env_tau"]);
+    expect(names).toEqual(["in_voice", "voice_threshold", "in_hall", "hall_open", "hall_closed", "hall_gamma", "hall_dead",
+      "hall_tau", "in_emg", "emg_clench", "emg_relax", "emg_hold", "emg_refractory", "emg_env_tau", "grip", "grip_max"]);
     expect(lines).toContain("P hall_open 1.5 mT");
   });
 
@@ -99,6 +100,24 @@ describe("the demo hand", () => {
     expect(replies(hand, "set hall_open 400")).toEqual(["ERR set hall_open: 400 mT is outside 0..300"]);
     expect(replies(hand, "set nothing 1")).toEqual(["ERR set: unknown name (get lists them)"]);
     expect(replies(hand, "get emg_hold")).toEqual(["P emg_hold 30 ms", "OK get"]);
+  });
+
+  it("detects clenches with its EMG lines, none while not calibrated", () => {
+    const hand = new DemoHand();
+    const clenches = (seconds: number) => {
+      const l = new Lines();
+      return run(hand, seconds).flatMap((f) => (f.type === "M" ? l.push(f.text) : [])).filter((x) => x.startsWith("# emg: clench")).length;
+    };
+    expect(replies(hand, "emg on")).toEqual(["OK emg on"]);
+    expect(clenches(12)).toBeGreaterThan(0);
+    expect(replies(hand, "emg")[0]).toMatch(/^# emg on: level \d+, relax 2000, clench 2300 counts \(pin 38\)$/);
+    replies(hand, "set emg_clench 0");
+    expect(replies(hand, "emg")[0]).toMatch(/^# emg on: level \d+, not calibrated \(pin 38\)$/);
+    expect(clenches(12)).toBe(0);
+    expect(replies(hand, "emg off")).toEqual(["OK emg off"]);
+    expect(replies(hand, "emg on")).toEqual(["OK emg on (not calibrated: set emg_relax and emg_clench)"]);
+    const t = run(hand, 1).flatMap((f) => (f.type === "T" ? [f.t] : []));
+    expect(t.at(-1)!.emgThr).toBe(0); // as the firmware: 0 while not calibrated
   });
 
   it("refuses to save while a servo is under its control", () => {

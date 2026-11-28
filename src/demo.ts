@@ -29,12 +29,11 @@ const PARAMS: Record<string, [number, string, number, number]> = {
   hall_tau: [30, "ms", 0, 500],
   hall_gamma: [0.5, "", 0.2, 5],
   hall_dead: [5, "%", 0, 45],
-  emg_ratio: [3, "", 1.2, 50],
-  emg_min: [20, "counts", 0, 4095],
-  emg_hold: [30, "ms", 0, 500],
-  emg_rise: [300, "ms", 0, 2000],
-  emg_refractory: [800, "ms", 100, 5000],
+  emg_clench: [2300, "counts", 0, 4095],
+  emg_relax: [2000, "counts", 0, 4095],
   emg_env_tau: [50, "ms", 5, 500],
+  emg_hold: [30, "ms", 0, 500],
+  emg_refractory: [800, "ms", 100, 5000],
   in_voice: [1, "", 0, 1],
   in_emg: [0, "", 0, 1],
   in_hall: [1, "", 0, 1],
@@ -43,8 +42,8 @@ const PARAMS: Record<string, [number, string, number, number]> = {
   i_max: [2, "A", 0.1, 2.4],
   autostart: [2, "", 0, 2],
 };
-const HELLO = ["voice_threshold", "hall_open", "hall_closed", "hall_tau", "hall_gamma", "hall_dead", "emg_ratio", "emg_min",
-  "emg_hold", "emg_rise", "emg_refractory", "emg_env_tau"];
+const HELLO = ["in_voice", "voice_threshold", "in_hall", "hall_open", "hall_closed", "hall_gamma", "hall_dead", "hall_tau",
+  "in_emg", "emg_clench", "emg_relax", "emg_hold", "emg_refractory", "emg_env_tau", "grip", "grip_max"];
 const g6 = (v: number) => String(Number(v.toPrecision(6))); // printf's %g, near enough
 
 interface Finger {
@@ -66,44 +65,37 @@ interface Finger {
   homing: number; // 0 no, 1 closing to the stop, 2 back to open
 }
 
-// lib/handin's clench detector (hi_emg_step), on the demo's signal: the envelope and threshold
-// the 'G' frames and the telemetry carry, and the clenches.
+// The firmware's clench detector on the demo's signal: s, the reading smoothed (emg_env_tau), which
+// the 'G' frames and the telemetry carry; a clench when armed and s is above emg_clench for
+// emg_hold, emg_refractory after the last one; armed again once s is below emg_relax. Never fires
+// while not calibrated (clench not above relax).
 class EmgDetector {
-  dc = 0;
-  env = 0;
-  rest = 0;
-  t = 0;
-  above = 0;
-  sinceLow = 0;
+  s = 0;
+  above = 0; // s has been above emg_clench this long, s
   sinceFire = 9;
   armed = false;
   init = false;
 
-  threshold(p: Record<string, number>) {
-    return Math.max(this.rest * p.emg_ratio, this.rest + p.emg_min);
+  // emg on, a new line: no clench until s has been below emg_relax (and no refractory time).
+  reset() {
+    this.armed = false;
+    this.above = 0;
+    this.sinceFire = 9;
+  }
+
+  // The clench line as 'T' and 'G' carry it: 0 while not calibrated.
+  static line(p: Record<string, number>) {
+    return p.emg_clench > p.emg_relax ? p.emg_clench : 0;
   }
 
   step(p: Record<string, number>, x: number, dt: number): boolean {
-    const lp = (y: number, u: number, tau: number) => y + (u - y) * (1 - Math.exp(-dt / tau));
-    if (!this.init) {
-      this.dc = x;
-      this.init = true;
-    }
-    this.t += dt;
+    this.s = this.init ? this.s + (x - this.s) * (1 - Math.exp(-dt / (p.emg_env_tau / 1000))) : x;
+    this.init = true;
     this.sinceFire += dt;
-    this.dc = lp(this.dc, x, 2);
-    this.env = lp(this.env, Math.max(x - this.dc, 0), p.emg_env_tau / 1000);
-    this.rest = lp(this.rest, this.env, this.t < 2 ? 0.3 : this.env < this.rest ? 0.5 : 5);
-    const thr = this.threshold(p);
-    if (this.env < 0.5 * (this.rest + thr)) {
-      this.sinceLow = 0;
-      if (this.sinceFire >= p.emg_refractory / 1000) this.armed = true;
-    } else this.sinceLow += dt;
-    this.above = this.env > thr ? this.above + dt : 0;
-    if (this.t < 2) return (this.armed = false);
-    const hold = p.emg_hold / 1000;
-    const rise = p.emg_rise / 1000;
-    if (this.armed && this.above >= hold && (rise <= 0 || this.sinceLow <= rise + hold)) {
+    if (!(p.emg_clench > p.emg_relax)) return (this.armed = false);
+    if (this.s < p.emg_relax) this.armed = true;
+    this.above = this.s > p.emg_clench ? this.above + dt : 0;
+    if (this.armed && this.above >= p.emg_hold / 1000 && this.sinceFire >= p.emg_refractory / 1000) {
       this.armed = false;
       this.sinceFire = 0;
       return true;
@@ -158,7 +150,7 @@ export class DemoHand {
   bottle = true;
   handClosed = false; // the last grab or release, for the EMG toggle
   private emgDet = new EmgDetector();
-  private emgBurst = { start: 3, dur: 0.7, amp: 210 }; // the next clench
+  private emgBurst = { start: 3, dur: 0.7, amp: 800 }; // the next clench
   private nextEmg = 0;
   private emgN = 0;
   private emgBuf: number[] = [];
@@ -410,8 +402,9 @@ export class DemoHand {
           return ok(`hall ${w[1]}`);
         }
         if (c === "emg" && !w[1]) {
-          const d = this.emgDet;
-          this.msg(`# emg ${this.p.in_emg ? "on" : "off"}: level ${d.env.toFixed(0)}, resting ${d.rest.toFixed(0)}, threshold ${d.threshold(this.p).toFixed(0)} counts (pin 38)`);
+          const { emg_clench: clench, emg_relax: relax } = this.p;
+          const lines = clench > relax ? `relax ${relax.toFixed(0)}, clench ${clench.toFixed(0)} counts` : "not calibrated";
+          this.msg(`# emg ${this.p.in_emg ? "on" : "off"}: level ${this.emgDet.s.toFixed(0)}, ${lines} (pin 38)`);
           return ok("emg");
         }
         if (w[1] !== "on" && w[1] !== "off") break;
@@ -421,9 +414,9 @@ export class DemoHand {
           return ok(`voice ${on ? "on" : "off (still listening and reporting, not acting)"}`);
         }
         if (c === "emg") {
-          if (on && !this.p.in_emg) this.emgDet = new EmgDetector();
+          if (on && !this.p.in_emg) this.emgDet.reset();
           this.p.in_emg = on;
-          return ok(`emg ${on ? "on (settling for 2 s)" : "off"}`);
+          return ok(`emg ${!on ? "off" : EmgDetector.line(this.p) ? "on" : "on (not calibrated: set emg_relax and emg_clench)"}`);
         }
         this.p.in_hall = on;
         this.owner = false;
@@ -436,7 +429,7 @@ export class DemoHand {
         if (!w[2] || !Number.isFinite(v)) break;
         if (!d) return this.msg("ERR set: unknown name (get lists them)");
         if (v < d[2] || v > d[3]) return this.msg(`ERR set ${w[1]}: ${g6(v)} ${d[1]} is outside ${g6(d[2])}..${g6(d[3])}`);
-        if (w[1] === "in_emg" && v && !this.p.in_emg) this.emgDet = new EmgDetector();
+        if ((w[1] === "in_emg" && v && !this.p.in_emg) || w[1] === "emg_clench" || w[1] === "emg_relax") this.emgDet.reset();
         this.p[w[1]] = v;
         this.param(w[1]);
         return this.msg("OK set");
@@ -663,8 +656,8 @@ export class DemoHand {
       field: this.fieldB,
       battery: clamp(Math.round((8.12 - 7.0) / 1.4 * 100 - this.t / 120), 5, 100),
       load: 38 + rnd(3),
-      emg: this.emgDet.env,
-      emgThr: this.emgDet.threshold(this.p),
+      emg: this.emgDet.s,
+      emgThr: EmgDetector.line(this.p),
       grip: this.grip,
       gripMax: this.gripMax,
       heard: this.heard,
@@ -683,15 +676,15 @@ export class DemoHand {
 
   // ---- frames ----
 
-  // One EMG reading (ADC counts): ~400 at rest with electrode noise and mains hum, a burst of
-  // muscle activity during a clench.
+  // One EMG reading (ADC counts): ~1800 at rest with a little noise and mains hum, rising to
+  // ~2600 during a clench.
   private emgSample(t: number): number {
     const b = this.emgBurst;
-    if (t > b.start + b.dur) this.emgBurst = { start: t + 3.5 + Math.random() * 3, dur: 0.45 + Math.random() * 0.5, amp: 150 + Math.random() * 140 };
+    if (t > b.start + b.dur) this.emgBurst = { start: t + 3.5 + Math.random() * 3, dur: 0.45 + Math.random() * 0.5, amp: 650 + Math.random() * 300 };
     const x = (t - b.start) / b.dur;
-    const burst = x > 0 && x < 1 ? b.amp * Math.sin(Math.PI * x) ** 0.7 : 0;
+    const burst = x > 0 && x < 1 ? b.amp * Math.sin(Math.PI * x) ** 0.5 : 0;
     const gauss = (Math.random() + Math.random() + Math.random() - 1.5) * 2;
-    return 400 + 9 * Math.sin(2 * Math.PI * 50 * t) + (24 + burst) * gauss;
+    return 1800 + burst + 5 * Math.sin(2 * Math.PI * 50 * t) + (12 + 0.06 * burst) * gauss;
   }
 
   private emit() {
@@ -700,13 +693,13 @@ export class DemoHand {
     while (this.nextEmg <= t) {
       const x = Math.round(clamp(this.emgSample(this.nextEmg), 0, 4095));
       if (this.emgDet.step(this.p, x, 0.002) && this.p.in_emg) {
-        this.msg(`# emg: clench (level ${this.emgDet.env.toFixed(0)}, threshold ${this.emgDet.threshold(this.p).toFixed(0)})`);
+        this.msg(`# emg: clench (level ${this.emgDet.s.toFixed(0)}, threshold ${this.p.emg_clench.toFixed(0)})`);
         this.manualUntil = this.t + 12;
         this.each([0, 1, 2], (f) => (this.handClosed ? this.release(f) : this.grab(f)));
       }
       this.emgBuf.push(x);
       if (this.emgBuf.length === G_SAMPLES) {
-        if (this.streams & ST_EMG) this.out.push(encodeG(this.emgN, this.emgDet.env, this.emgDet.threshold(this.p), this.emgBuf));
+        if (this.streams & ST_EMG) this.out.push(encodeG(this.emgN, this.emgDet.s, EmgDetector.line(this.p), this.emgBuf));
         this.emgN = (this.emgN + G_SAMPLES) & 255;
         this.emgBuf = [];
       }

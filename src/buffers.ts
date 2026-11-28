@@ -154,8 +154,8 @@ export function pushField(n: number, xyz: number[]) {
   field.done(n, xyz.length / 3);
 }
 
-// EMG at 500 Hz, ~16 s: raw, envelope, threshold (ADC counts). The envelope and threshold come
-// once a packet: interpolated across its readings.
+// EMG at 500 Hz, ~16 s: raw, smoothed, the clench line (ADC counts). The smoothed signal and the
+// line come once a packet: interpolated across its readings.
 export const emg = new Stream(8192, 3, 500, 20);
 let emgEnv = NaN;
 let emgThr = NaN;
@@ -178,6 +178,21 @@ export function pushEmg(n: number, env: number, thr: number, raw: number[]) {
   emgEnv = env;
   emgThr = thr;
   emg.done(n, raw.length);
+}
+
+// The smoothed EMG signal over its newest `span` readings (500: 1 s): [mean, max], null if none.
+export function emgRecent(span = 500): [number, number] | null {
+  let sum = 0;
+  let n = 0;
+  let max = -Infinity;
+  for (let k = 0; k < Math.min(emg.count, span); k++) {
+    const v = emg.data[emg.at(k) + 1];
+    if (Number.isNaN(v)) continue;
+    sum += v;
+    n++;
+    max = Math.max(max, v);
+  }
+  return n ? [sum / n, max] : null;
 }
 
 export function markClench() {
