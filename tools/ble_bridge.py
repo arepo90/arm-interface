@@ -48,6 +48,7 @@ ELBOW = ["off", "no sensor", "uncalibrated", "following", "paused", "bend it", "
 LINE_MAX = 159
 ATT_VALUE_MAX = 512  # an attribute value's longest write, whatever the MTU
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "[::1]"}
+APP_ORIGINS = {"https://arm-interface.arepo90.workers.dev"}  # the deployed app (--origin adds more)
 LAST_ADDRESS = os.path.expanduser("~/.cache/brazo-ble-bridge-address")  # the last ESP32 connected
 
 
@@ -424,10 +425,10 @@ class SimHand:
 
 
 def origin_allowed(request):
-    """Non-browser clients send no Origin. Browsers: pages from this machine, or from the host
-    name the bridge was reached by (a phone opening the dev server on this laptop)."""
+    """Non-browser clients send no Origin. Browsers: pages from this machine, the deployed app, or
+    the host name the bridge was reached by (a phone opening the dev server on this laptop)."""
     origin = request.headers.get("Origin")
-    if origin is None:
+    if origin is None or origin.rstrip("/") in APP_ORIGINS:
         return True
     host = urlsplit(origin).hostname or ""
     reached_as = urlsplit("//" + request.headers.get("Host", "")).hostname or ""
@@ -476,7 +477,10 @@ def main():
     parser.add_argument("--sim", action="store_true", help="no Bluetooth: a simulated hand")
     parser.add_argument("--mtu", type=int, default=517, help="--sim: the MTU its notifications are packed for")
     parser.add_argument("--dump", action="store_true", help="print each frame, decoded")
+    parser.add_argument("--origin", action="append", default=[],
+                        help="also accept pages from this origin (e.g. another deployment's https://...)")
     args = parser.parse_args()
+    APP_ORIGINS.update(o.rstrip("/") for o in args.origin)
     if not 23 <= args.mtu <= 517:
         parser.error("--mtu must be 23..517")
     signal.signal(signal.SIGTERM, signal.default_int_handler)  # like Ctrl-C: the link is closed on the way out

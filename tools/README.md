@@ -21,6 +21,7 @@ Needs Python 3.10, `bleak` (1.1.1) and `websockets` (>= 14), and a Bluetooth ada
 | `--dump` | Also prints each frame decoded, one line each (with `--sim` too): bring-up without the app. |
 | `python3 -I test_decode.py` | Checks `decode()` and the packing on `../test/fixtures` (the Teensy firmware's frames, and `--sim`'s: `--write` makes `sim.jsonl` again). |
 | `--host 0.0.0.0 --port 8766` | WebSocket address (default 127.0.0.1:8766). |
+| `--origin https://...` | Also accept the app from that address. Pages from this computer and the deployed app (https://arm-interface.arepo90.workers.dev) are always accepted; other sites are refused, so a random web page can't command the hand. |
 
 Only pages from this machine (or from the host name the bridge was reached by)
 may connect, as with `../../teensy/scripts/bridge.py`.
