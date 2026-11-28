@@ -162,7 +162,6 @@ export class DemoHand {
   private fieldB = 1.3; // filtered |B|
   owner = true; // the elbow drives the fingers
   waitFor: "bent" | "straight" | "held" | null = null; // held: until another command
-  heldBend: number | null = null; // a voice hold while the elbow drives: the bend the hand keeps
   private manualUntil = 0;
   private scriptAt = 0; // the loop's start
   private scriptNext = 0;
@@ -230,25 +229,10 @@ export class DemoHand {
       const m1 = this.move(0, this.fingers[0].limit, "bent"), m3 = this.move(2, this.fingers[2].limit, "bent");
       return m1 ?? m3;
     }
-    if (word === "hold") return this.hold();
-    if (word === "stop") return this.each([0, 1, 2], (f) => this.stop(f));
+    if (word === "hold" || word === "stop") return this.each([0, 1, 2], (f) => this.stop(f));
     return `${word} has no action`;
   }
 
-  // Hold: following the elbow, the hand keeps acting on the bend it has now, whatever the arm does,
-  // until another command; otherwise as stop.
-  private hold(): string | null {
-    if (!this.owner || !this.hall) return this.each([0, 1, 2], (f) => this.stop(f));
-    this.abortHoming();
-    if (this.heldBend === null) this.heldBend = this.closure();
-    this.waitFor = "held";
-    return null;
-  }
-
-  // The bend the fingers follow: the elbow's, or the held one.
-  private drive() {
-    return this.owner && this.heldBend !== null ? this.heldBend : this.closure();
-  }
 
   private each(sel: number[], fn: (f: Finger) => string | null): string | null {
     let why: string | null = null;
@@ -265,7 +249,6 @@ export class DemoHand {
   private takeOver(wait: "bent" | "straight" | "held") {
     this.owner = false;
     this.waitFor = wait;
-    this.heldBend = null;
     this.abortHoming();
   }
 
@@ -531,13 +514,12 @@ export class DemoHand {
   private stepElbow() {
     this.bend = this.bendFrom + (this.bendGoal - this.bendFrom) * smooth((this.t - this.bendStart) / this.bendDur);
     if (!this.hall) return;
-    const c = this.drive();
+    const c = this.closure();
     const busy = this.fingers.some((f) => [APPROACH, RELEASE].includes(f.mode) || (f.mode === HOLD && Math.abs(f.goal - f.deg) > 2));
     if (!this.owner && this.waitFor && !busy && !this.homingQueue.length &&
       ((this.waitFor === "bent" && c >= 0.95) || (this.waitFor === "straight" && c <= 0.05))) {
       this.owner = true;
       this.waitFor = null;
-      this.heldBend = null;
       this.msg("# hall: following");
     }
     if (!this.owner) return;
@@ -582,7 +564,7 @@ export class DemoHand {
         break;
       case HOLD: f.ref += clamp(f.goal - f.ref, -60 * dt, 60 * dt); break;
       case TRACK: {
-        const goal = this.drive() * f.limit;
+        const goal = this.closure() * f.limit;
         f.ref += clamp(goal - f.ref, -90 * dt, 35 * dt);
         break;
       }
@@ -603,7 +585,7 @@ export class DemoHand {
     if (touching && (f.mode === APPROACH || (f.mode === TRACK && f.vel >= 0))) {
       f.mode = GRIP;
       f.contact = f.deg;
-      f.contactBend = this.drive();
+      f.contactBend = this.closure();
       f.asked = this.grip;
       this.msg(`# M${k + 1}: contact at ${f.deg.toFixed(1)} deg, gripping ${f.asked.toFixed(2)} N*m`);
     }
@@ -645,7 +627,6 @@ export class DemoHand {
         this.msg("# homeall: done");
         this.owner = this.hall;
         this.waitFor = null;
-        this.heldBend = null;
       }
     }
   }
