@@ -12,7 +12,6 @@ export interface ParamSpec {
   min: number; // the slider's range (the firmware may allow more)
   max: number;
   step: number;
-  help?: string;
 }
 
 const digitsOf = (step: number) => Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
@@ -54,7 +53,6 @@ export function Param({ p, run, err }: { p: ParamSpec; run: (line: string) => vo
           {p.unit && <span className="unit">{p.unit}</span>}
         </span>
       </div>
-      {p.help && <p className="help">{p.help}</p>}
       <div className="param-ctl">
         <button className="step" aria-label={`${p.label} down`} disabled={!live || !known} onClick={() => change((shown ?? p.min) - p.step)}>−</button>
         <input

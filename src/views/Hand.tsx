@@ -1,12 +1,13 @@
-// The hand: its state as one word, the twin, a bar per finger, the grip and the actions.
-import { Component, type CSSProperties, type ReactNode, Suspense, lazy, useRef, useState } from "react";
-import { ACTIONS, DO_CHECK_HAND, DO_CLOSING, DO_GRIPPING, DO_HOMING, DO_MOTORS_OFF, DO_NO_POWER, DO_OPENING, ELBOW, IN_AWAKE, IN_EMG } from "../link";
+// The hand: its state as one word and the twin, the actions, a bar per finger, the grip. On a phone
+// the twin and the actions fill the first screen together.
+import { Component, type CSSProperties, type ReactNode, Suspense, lazy, useEffect, useRef, useState } from "react";
+import { ACTIONS, DO_CHECK_HAND, DO_CLOSING, DO_GRIPPING, DO_HOMING, DO_MOTORS_OFF, DO_NO_POWER, DO_OPENING } from "../link";
 import { useApp } from "../store";
 import { type HandConfig, fingersOf, useConfig } from "../twin/config";
 import { servoFrame, torqueRgb } from "../twin/servos";
 import { Sketch } from "../twin/Sketch";
 import { Icon } from "../ui/icons";
-import { Reply, ago, cap, fmt, useAsk, useCommand, useLive, useRaf } from "../ui/kit";
+import { Reply, cap, fmt, useAsk, useCommand, useLive, useRaf } from "../ui/kit";
 import { ConnectOptions } from "./Connect";
 import { send } from "../conn";
 
@@ -49,24 +50,14 @@ function Hero({ config }: { config: HandConfig }) {
   const live = useLive();
   const t = useApp((s) => s.t);
   const stale = useApp((s) => s.stale);
-  const heard = useApp((s) => s.heard[0]);
   const word = !live ? "OFFLINE" : t ? ACTIONS[t.action] : "WAITING";
   const cls = !live || !t ? "off" : ACTIVE.includes(t.action) ? "active" : WARN.includes(t.action) ? "warn" : t.action === DO_MOTORS_OFF ? "off" : "";
   const sketch = <Sketch config={config} />;
   return (
     <section className={`card hero${stale ? " stale" : ""}`} aria-label="The hand">
       <div className="hero-top">
-        <div className="label">The hand {live && stale && <span className="nodata">no data</span>}</div>
         <div className={`state-word live ${cls}`} key={word} role="status">{word}</div>
-        {t && (
-          <div className="hero-sub live">
-            <span>Elbow <b>{ELBOW[t.elbow]}</b>{t.closure !== null && <> · <b className="num">{t.closure} %</b></>}</span>
-            {t.inputs & IN_AWAKE ? <span>Voice <b className="ok-text">listening</b></span>
-              : heard ? <span>Heard <b>{heard.word}</b>{heard.at ? ` ${ago(heard.at)}` : ""}</span> : null}
-            {t.inputs & IN_EMG ? <span>EMG <b>on</b></span> : null}
-          </div>
-        )}
-        {!live && <div className="hero-sub">Connect to see and move the hand.</div>}
+        {live && stale && <span className="nodata">no data</span>}
       </div>
       {hasWebGL() ? (
         <TwinBoundary fallback={sketch}>
@@ -75,11 +66,17 @@ function Hero({ config }: { config: HandConfig }) {
           </Suspense>
         </TwinBoundary>
       ) : sketch}
-      <div className="twin-legend">
-        <span><i />measured</span>
-        <span><i className="ghost" />target</span>
-      </div>
     </section>
+  );
+}
+
+// For the twin (solid, ghost) and the bars below (fill, target tick).
+function Legend() {
+  return (
+    <div className="hand-legend" aria-label="Legend">
+      <span><i />measured</span>
+      <span><i className="ghost" />target</span>
+    </div>
   );
 }
 
@@ -180,10 +177,10 @@ function Actions() {
     <section className="card actions" aria-label="Actions">
       <div className="main">
         <button className="btn primary" disabled={!live} onClick={() => send("grab")}>
-          <Icon name="close" />Close<span className="sub">grab</span>
+          <Icon name="close" />Close
         </button>
         <button className="btn soft" disabled={!live} onClick={() => send("release")}>
-          <Icon name="open" />Open<span className="sub">release</span>
+          <Icon name="open" />Open
         </button>
       </div>
       <button className="btn danger stop" disabled={!live} onClick={() => send("stop")}>
@@ -206,13 +203,13 @@ function Actions() {
           className="btn"
           disabled={!live}
           onClick={() => ask({
-            title: "Park the hand?",
-            text: <p>The hand opens, then the motors' torque goes off (before switching off). The fingers go limp.</p>,
-            command: "park",
-            confirm: "Park",
+            title: "Free the hand?",
+            text: <><p>The motors' torque goes off: <b>the fingers relax</b> and let go of what they hold.</p><p>To control the hand again: <b>Homeall</b>; or, with the hand open, <b>Enable</b> (Motors) and then <b>zero</b> (Console).</p></>,
+            command: "free",
+            confirm: "Free",
           })}
         >
-          <Icon name="park" />Park
+          <Icon name="power" />Free
         </button>
       </div>
       {sheet}
@@ -220,20 +217,20 @@ function Actions() {
   );
 }
 
+// Phones: one column; the twin takes what the actions leave of the screen. Wide screens: the twin
+// on the left, the rest on the right.
 export function Hand() {
   const config = useConfig();
   const live = useLive();
+  // Connected (often from the buttons further down): back to the top, to the twin and the buttons.
+  useEffect(() => {
+    if (live) scrollTo(0, 0);
+  }, [live]);
   return (
-    <div className="cols two">
-      <Hero config={config} />
-      <div className="stack">
-        {live ? (
-          <>
-            <FingerBars config={config} />
-            <Actions />
-            <Grip />
-          </>
-        ) : (
+    <div className="hand-view">
+      <div className={`hand-top${live ? " fit" : ""}`}>
+        <Hero config={config} />
+        {live ? <Actions /> : (
           <section className="card connect">
             <div className="glyph"><Icon name="hand" size={32} /></div>
             <h2>Not connected</h2>
@@ -242,6 +239,13 @@ export function Hand() {
           </section>
         )}
       </div>
+      {live && (
+        <>
+          <Legend />
+          <FingerBars config={config} />
+          <Grip />
+        </>
+      )}
     </div>
   );
 }

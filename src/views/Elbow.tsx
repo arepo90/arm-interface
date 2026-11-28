@@ -13,8 +13,8 @@ import { SaveCard } from "./Inputs";
 const SPAN = 1000; // 10 s at 100 Hz
 
 const PARAMS: ParamSpec[] = [
-  { name: "hall_gamma", label: "Curve (gamma)", unit: "", min: 0.2, max: 3, step: 0.05, help: "closure = x^gamma: below 1 the hand closes early in the bend, above 1 late" },
-  { name: "hall_dead", label: "Dead band", unit: "%", min: 0, max: 30, step: 1, help: "at each end: fully open / fully closed before the thresholds" },
+  { name: "hall_gamma", label: "Curve (gamma)", unit: "", min: 0.2, max: 3, step: 0.05 },
+  { name: "hall_dead", label: "Dead band", unit: "%", min: 0, max: 30, step: 1 },
 ];
 
 function FieldChart({ run }: { run: (line: string) => void }) {
@@ -58,7 +58,7 @@ function FieldChart({ run }: { run: (line: string) => void }) {
         <span style={{ color: "var(--y)" }}><i />Y</span>
         <span style={{ color: "var(--z)" }}><i />Z</span>
         <span style={{ color: "var(--fg)" }}><i style={{ height: 4 }} />|B|</span>
-        <span><i className="dash" style={{ background: "repeating-linear-gradient(to right, var(--accent) 0 4px, transparent 4px 7px)" }} />thresholds: drag the pills</span>
+        <span><i className="dash" style={{ background: "repeating-linear-gradient(to right, var(--accent) 0 4px, transparent 4px 7px)" }} />thresholds</span>
       </div>
     </>
   );
@@ -170,21 +170,20 @@ export function Elbow() {
       </div>
       <div className="stack">
         <section className="card">
-          <div className="card-head"><h2>Mapping</h2><span className="grow" /><span className="label">closure from |B|</span></div>
+          <div className="card-head"><h2>Mapping</h2></div>
           <Curve />
           <div className="params" style={{ marginTop: 10 }}>
             {PARAMS.map((p) => <Param key={p.name} p={p} run={cmd.run} err={cmd.reply?.kind === "err"} />)}
           </div>
         </section>
         <section className="card">
-          <div className="card-head"><h2>Calibrate</h2><span className="grow" /><span className="label">the field where it is now</span></div>
+          <div className="card-head"><h2>Calibrate</h2></div>
           <div className="row2">
             <button className="btn" disabled={!live || !found} onClick={() => calibrate("open")}><Icon name="open" size={20} />Set open</button>
             <button className="btn" disabled={!live || !found} onClick={() => calibrate("closed")}><Icon name="close" size={20} />Set closed</button>
           </div>
-          <p className="note small" style={{ marginTop: 8 }}>Or drag the thresholds on the chart.</p>
         </section>
-        <SaveCard />
+        <SaveCard names={["hall_open", "hall_closed", "hall_gamma", "hall_dead", "hall_tau"]} />
       </div>
       {sheet}
     </div>

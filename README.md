@@ -78,12 +78,14 @@ caches the app shell; `hand.config.json` is always fetched fresh when online).
 ## The views
 
 - **Hand**: what the hand does, as one word (the e-ink screen's: NO POWER, HOMING, CLOSING,
-  OPENING, GRIPPING, CHECK HAND, HOLDING, OPEN, MOTORS OFF); the twin (solid at the measured
+  OPENING, GRIPPING, CHECK HAND, HOLDING, OPEN, MOTORS OFF) over the twin (solid at the measured
   angles, a translucent ghost at the targets, fingertips coloured by the torque on the object);
-  a bar per servo (% of its closed limit, a tick at the target); Close (`grab`), Open (`release`),
-  STOP (`stop`), Homeall and Park (each asks first), the grip (`grip x.xx` when released, up to
-  `grip_max`). The connection chip opens the link's details: the ESP32's status (Teensy alive,
-  queued commands, bad I2C packets, MTU, uptime).
+  Close (`grab`), Open (`release`), STOP (`stop`), Homeall and Free (`free`: torque off; each asks
+  first); then the measured / target legend, a bar per servo (% of its closed limit, a tick at the
+  target) and the grip (`grip x.xx` when released, up to `grip_max`). On a phone the twin is sized
+  so that it and the buttons fill the first screen. The connection chip opens the link's details:
+  the ESP32's status (Teensy alive, queued commands, bad I2C packets, MTU, uptime). Sheets close
+  with Escape, a tap outside, or pulled down by their handle.
 - **Motors**: a card per servo: link and mode, flags, the angle against its target and closed
   limit, current with its last 20 s, motor torque and torque on the object, duty, temperature,
   supply, alarm; Enable, Free, Stop, Move (to an angle).
@@ -111,7 +113,13 @@ Every change acts at once (`set <name> <value>`), and its reply shows in place (
 `ERR` with the allowed range). Values come from the firmware's `P` lines (its hello on connect
 brings the input settings; a missing one is asked with a read-only `get <name>`).
 
-**Save settings** sends `save`, which writes flash. The firmware refuses while any servo is under
+Each input ends with **Reset** and **Save**. **Reset** sets that input's settings back to the
+firmware's built-in values (`default_settings()` in `../teensy_reg/src/main.c`, in `DEFAULTS` in
+`src/link.ts`), live and not saved, after a list of what changes: voice `voice_threshold`; elbow
+`hall_open`, `hall_closed`, `hall_gamma`, `hall_dead`, `hall_tau`; EMG `emg_ratio`, `emg_min`,
+`emg_hold`, `emg_rise`, `emg_refractory`, `emg_env_tau`. The on/off switches stay as they are.
+
+**Save** sends `save`, which writes flash. The firmware refuses while any servo is under
 its control, so the app asks first: *Saving writes flash and needs the motors released. Free the
 hand (the fingers relax), save, then Homeall or Enable again.* With motors active it sends `free`
 then `save`.
@@ -181,10 +189,13 @@ The protocol is `../teensy_reg/src/hand_link.h` (the contract) and the Teensy's 
   (`make -C ../teensy_reg/test/main fixture`), and `sim.jsonl`, `tools/ble_bridge.py --sim`'s
   frames (`python3 -I tools/test_decode.py --write`): every field, and read back at MTU 23 / 185 / 247.
   `python3 -I tools/test_decode.py` checks the bridge's decoders on the same fixtures.
-- `npm run e2e`: headless Chromium with WebGL on SwiftShader, the demo at 390 × 844 and 1280 × 800,
-  dark and light: every view and segment, the `@period` / `@streams` each one sends, dragging the
-  voice and elbow thresholds (`set ...` answered `OK set`), the EMG switch and a clench reported,
-  the save flow (`free`, `save`, `OK save`), a console command, Homeall; no console errors; the 2D
+- `npm run e2e`: headless Chromium with WebGL on SwiftShader, the demo at 390 × 844, 411 × 780 (a
+  Galaxy S24 FE in Chrome, `s24-*.png`) and 1280 × 800, dark and light: every view and segment, the
+  `@period` / `@streams` each one sends, the Hand view's order and the twin with the buttons on the
+  first screen, sheets locking the page and pulled down by their handle (touch on the phones, the
+  mouse on the laptop; a short pull springs back, a flick closes), dragging the voice and elbow
+  thresholds (`set ...` answered `OK set`), the elbow's Reset, the EMG switch and a clench reported,
+  the save flow (`free`, `save`, `OK save`), a console command, Homeall, Free; no console errors; the 2D
   fallback without WebGL; a GLB model through `?config=`; the production build opening offline.
   Screenshots: `docs/screenshots/`.
 - Not yet: a real phone, the real ESP32 and Teensy (the phone link has run on the PC only).

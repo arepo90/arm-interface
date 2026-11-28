@@ -5,7 +5,6 @@ import { clenches, emg } from "../buffers";
 import { IN_EMG } from "../link";
 import { useApp } from "../store";
 import { Ease, LiveChart, type Scale, grid, plot, rangeOf } from "../ui/chart";
-import { Icon } from "../ui/icons";
 import { Param, type ParamSpec } from "../ui/Param";
 import { Reply, Switch, fmt, theme, useCommand, useLive } from "../ui/kit";
 import { SaveCard } from "./Inputs";
@@ -13,12 +12,12 @@ import { SaveCard } from "./Inputs";
 const SPAN = 5000; // 10 s at 500 Hz
 
 const PARAMS: ParamSpec[] = [
-  { name: "emg_ratio", label: "Ratio", unit: "× rest", min: 1.2, max: 10, step: 0.1, help: "the envelope must pass this times its resting level…" },
-  { name: "emg_min", label: "Minimum rise", unit: "counts", min: 0, max: 400, step: 1, help: "…and be at least this far above it" },
-  { name: "emg_hold", label: "Hold", unit: "ms", min: 0, max: 200, step: 5, help: "above the threshold this long" },
-  { name: "emg_rise", label: "Rise", unit: "ms", min: 0, max: 1000, step: 10, help: "from halfway, within this time: a sudden clench (0: any)" },
-  { name: "emg_refractory", label: "Refractory", unit: "ms", min: 100, max: 3000, step: 50, help: "no new clench this soon after one" },
-  { name: "emg_env_tau", label: "Envelope smoothing", unit: "ms", min: 5, max: 200, step: 5, help: "of the rectified signal" },
+  { name: "emg_ratio", label: "Ratio", unit: "× rest", min: 1.2, max: 10, step: 0.1 },
+  { name: "emg_min", label: "Minimum rise", unit: "counts", min: 0, max: 400, step: 1 },
+  { name: "emg_hold", label: "Hold", unit: "ms", min: 0, max: 200, step: 5 },
+  { name: "emg_rise", label: "Rise", unit: "ms", min: 0, max: 1000, step: 10 },
+  { name: "emg_refractory", label: "Refractory", unit: "ms", min: 100, max: 3000, step: 50 },
+  { name: "emg_env_tau", label: "Envelope smoothing", unit: "ms", min: 5, max: 200, step: 5 },
 ];
 
 // Vertical marks where the firmware reported a clench.
@@ -94,10 +93,6 @@ export function Emg() {
   return (
     <div className="cols two">
       <div className="stack">
-        <div className="callout">
-          <Icon name="info" size={18} />
-          <span>EMG toggles <b>open / grasp</b> on a sudden clench. Priority: <b>voice &gt; EMG &gt; magnet</b>. The sensor is <b>not connected yet</b> (pin 14).</span>
-        </div>
         <section className={`card${stale ? " stale" : ""}`}>
           <div className="status-row">
             <Switch label="EMG input" on={on} disabled={!live || !t} onChange={(v) => cmd.run(`emg ${v ? "on" : "off"}`)} />
@@ -107,7 +102,6 @@ export function Emg() {
               <b>{fmt(t?.emg)}</b> <span className="muted">/ {fmt(t?.emgThr)} counts</span>
             </div>
           </div>
-          {!on && t && <p className="note small">Off: clenches are neither acted on nor reported (the signal still shows).</p>}
           <Reply cmd={cmd} />
         </section>
         <section className="card">
@@ -131,7 +125,7 @@ export function Emg() {
             {PARAMS.map((p) => <Param key={p.name} p={p} run={cmd.run} err={cmd.reply?.kind === "err"} />)}
           </div>
         </section>
-        <SaveCard />
+        <SaveCard names={["emg_ratio", "emg_min", "emg_hold", "emg_rise", "emg_refractory", "emg_env_tau"]} />
       </div>
     </div>
   );

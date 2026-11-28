@@ -62,6 +62,23 @@ export const WORDS = [
   "silence", "unknown", "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
   "computer", "open", "close", "hold", "release", "point", "rest", "stop",
 ];
+// The inputs' tunable settings as the firmware starts them (default_settings() in src/main.c, with
+// HALL_OPEN_MT / HALL_CLOSED_MT and lib/handin's defaults), in the units "set" takes (PARAMS' scale:
+// seconds shown as ms, fractions as %): [value, unit].
+export const DEFAULTS: Record<string, [number, string]> = {
+  voice_threshold: [0.7, ""],
+  hall_open: [1.5, "mT"],
+  hall_closed: [20, "mT"],
+  hall_gamma: [1, ""],
+  hall_dead: [5, "%"],
+  hall_tau: [30, "ms"],
+  emg_ratio: [3, ""],
+  emg_min: [20, "counts"],
+  emg_hold: [30, "ms"],
+  emg_rise: [300, "ms"],
+  emg_refractory: [800, "ms"],
+  emg_env_tau: [50, "ms"],
+};
 
 export interface Servo {
   id: number;

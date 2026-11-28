@@ -1,8 +1,11 @@
 // End to end, in headless Chromium (WebGL on SwiftShader), on the demo: every view and segment at a
-// phone's 390 x 844 and a laptop's 1280 x 800, the "@period" / "@streams" each view asks for, a
-// threshold dragged on each input, the save flow, the light theme, the 2D fallback without WebGL,
-// no console errors; then the production build offline (service worker). Screenshots go to
-// docs/screenshots/.  node test/e2e.mjs [--no-build]
+// phone's 390 x 844, the user's Galaxy S24 FE (411 x 780 with Chrome's address bar) and a laptop's
+// 1280 x 800, the "@period" / "@streams" each view asks for, the Hand view's layout (the twin and the
+// controls on the first screen), sheets pulled down by their handle (finger or mouse) with the page
+// behind kept still, a threshold dragged on each input, reset and save, the light theme, the 2D
+// fallback without WebGL, no console errors; then the production build offline (service worker).
+// Screenshots go to docs/screenshots/.
+// node test/e2e.mjs [--no-build]
 import { mkdirSync, readFileSync } from "node:fs";
 import { build, createServer, preview } from "vite";
 import { launch } from "../scripts/chromium.mjs";
@@ -52,6 +55,45 @@ async function drag(page, locator, dx, dy) {
   await page.mouse.up();
 }
 
+// Pulls the open sheet down by its handle by dy px in `steps` moves 16 ms apart (a 60 Hz screen; the
+// events carry those times, as CDP's round trips are slower): with a finger (touch, as on Android)
+// or the mouse.
+async function pull(page, dy, touch, steps = 10) {
+  const b = await page.locator(".sheet-head").boundingBox();
+  const x = b.x + b.width / 2;
+  const y = b.y + 10;
+  const cdp = await page.context().newCDPSession(page);
+  const t0 = Date.now() / 1000;
+  for (let i = 0; i <= steps + 1; i++) {
+    const at = { x, y: y + (dy * Math.min(i, steps)) / steps, timestamp: t0 + i * 0.016 };
+    const phase = i === 0 ? 0 : i <= steps ? 1 : 2;
+    if (touch) {
+      await cdp.send("Input.dispatchTouchEvent", { type: ["touchStart", "touchMove", "touchEnd"][phase], touchPoints: phase < 2 ? [{ x: at.x, y: at.y }] : [], timestamp: at.timestamp });
+    } else {
+      await cdp.send("Input.dispatchMouseEvent", { type: ["mousePressed", "mouseMoved", "mouseReleased"][phase], button: "left", buttons: phase < 2 ? 1 : 0, clickCount: 1, ...at });
+    }
+  }
+  await cdp.detach();
+  await sleep(450);
+}
+const dialogs = (page) => page.getByRole("dialog").count();
+const locked = (page) => page.evaluate(() => document.documentElement.classList.contains("locked"));
+
+// A finger on (x, y) moves by dy px in 15 moves; it lifts unless `hold`. Returns the CDP session
+// (to lift it later with touchEnd).
+async function swipe(page, x, y, dy, hold = false) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  for (let i = 1; i <= 15; i++) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + (dy * i) / 15 }] });
+    await sleep(16);
+  }
+  if (hold) return cdp;
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+  await sleep(600);
+}
+
 async function run(name, viewport, opts = {}) {
   const phone = viewport.width < 600;
   const context = await browser.newContext({
@@ -71,8 +113,28 @@ async function run(name, viewport, opts = {}) {
   await sleep(2500);
   check((await asked(page, "streams")) === 1 && (await asked(page, "period")) === 50, `${name}: hand asks @period 50, @streams 1`);
   check(await page.locator(".twin canvas").count() > 0, `${name}: the 3D twin renders`);
+  check(/^[A-Z ]+$/.test((await page.locator(".hero").innerText()).trim()), `${name}: the twin card shows the state word only`);
+  {
+    const box = (sel) => page.locator(sel).first().boundingBox();
+    const [top, tabs, hero, actions, legend, fingers] = await Promise.all([".topbar", ".tabs", ".hero", ".actions", ".hand-legend", ".finger-row"].map(box));
+    const below = (a, b) => b.y >= a.y + a.height - 1;
+    if (phone) {
+      check(below(hero, actions) && below(actions, legend) && below(legend, fingers), `${name}: the twin, the controls, then the legend right above the fingers`);
+      check(hero.y >= top.y + top.height - 1 && actions.y + actions.height <= tabs.y, `${name}: the twin card and the controls fit the first screen`);
+    } else {
+      check(actions.x > hero.x + hero.width && below(actions, legend) && below(legend, fingers), `${name}: the twin on the left, the controls, the legend and the fingers on the right`);
+    }
+  }
+  check(await page.getByRole("button", { name: "Close", exact: true }).count() === 1 && await page.getByRole("button", { name: "Open", exact: true }).count() === 1,
+    `${name}: the main buttons read Close and Open`);
   await shot("hand", !phone);
-  if (phone) await shot("hand-full");
+  if (phone) {
+    await shot("hand-full");
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+    await sleep(500);
+    await shot("hand-bottom", false);
+    await page.evaluate(() => scrollTo(0, 0));
+  }
 
   if (opts.light) {
     await tab(page, "Inputs");
@@ -83,10 +145,39 @@ async function run(name, viewport, opts = {}) {
     await sleep(1200);
     await shot("motors");
   } else {
+    if (phone) {
+      // without a sheet, a finger on the controls scrolls the page (so the checks below mean something)
+      const a = await page.locator(".actions").boundingBox();
+      await swipe(page, 20, a.y + a.height - 20, -250);
+      check(await page.evaluate(() => scrollY) > 0, `${name}: a finger scrolls the Hand view`);
+      await page.evaluate(() => scrollTo(0, 0));
+      await sleep(300);
+    }
     await page.getByRole("button", { name: /^Connection/ }).click();
     await sleep(1300);
     await shot("connection", false);
-    await page.keyboard.press("Escape");
+    check(await page.locator(".sheet .grabber").isVisible(), `${name}: the sheet has a grab handle`);
+    await page.mouse.move(viewport.width / 2, 30);
+    await page.mouse.wheel(0, 600);
+    await sleep(300);
+    check(await locked(page) && await page.evaluate(() => scrollY) === 0, `${name}: an open sheet locks the page behind`);
+    if (phone) {
+      const s = await page.locator(".sheet").boundingBox();
+      await swipe(page, viewport.width / 2, s.y - 6, 16 - s.y); // the dark part above the sheet
+      await swipe(page, viewport.width / 2, s.y + s.height - 120, -300); // the sheet's body
+      check(await dialogs(page) === 1 && await page.evaluate(() => scrollY) === 0, `${name}: ... a finger on it or around it doesn't scroll the page`);
+      const cdp = await swipe(page, viewport.width / 2, s.y + 20, 60, true);
+      check(await page.locator(".sheet").evaluate((e) => e.style.transform) === "translateY(60px)", `${name}: the sheet follows a finger on its handle`);
+      await sleep(300); // held still: no flick
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await cdp.detach();
+      await sleep(500);
+      check(await dialogs(page) === 1 && await page.locator(".sheet").evaluate((e) => e.style.transform) === "", `${name}: ... let go at 60 px, it springs back`);
+    }
+    await pull(page, 40, phone);
+    check(await dialogs(page) === 1, `${name}: a short pull on the handle springs back`);
+    await pull(page, 160, phone);
+    check(await dialogs(page) === 0 && !(await locked(page)), `${name}: pulled down by its handle, the sheet closes (${phone ? "finger" : "mouse"})`);
 
     await tab(page, "Motors");
     check((await asked(page, "streams")) === 1 && (await asked(page, "period")) === 100, `${name}: motors asks @period 100, @streams 1`);
@@ -121,6 +212,18 @@ async function run(name, viewport, opts = {}) {
     await sleep(700);
     check((await sent(page)).some((l) => /^set hall_closed \d+(\.\d)?$/.test(l)), `${name}: dragging the closed threshold sends set hall_closed`);
     check((await lastReply(page, "set")) === "OK set", `${name}: ... and the hand answers OK set`);
+    await page.getByRole("button", { name: "Reset", exact: true }).click();
+    await sleep(400);
+    const listed = await page.getByRole("dialog").innerText();
+    check(/hall_closed/.test(listed) && /hall_gamma/.test(listed) && !/hall_open/.test(listed) && (await sent(page)).filter((l) => l.startsWith("set hall_gamma")).length === 0,
+      `${name}: Reset asks first, listing what changes`);
+    await shot("reset", false);
+    await page.getByRole("dialog").getByRole("button", { name: "Reset" }).click();
+    await sleep(800);
+    const lines = await sent(page);
+    check(lines.includes("set hall_closed 20") && lines.includes("set hall_gamma 1") && !lines.some((l) => /^set (in_|hall_open)/.test(l)) && (await lastReply(page, "set")) === "OK set",
+      `${name}: ... then sets the elbow's built-in values (set hall_closed 20, set hall_gamma 1)`);
+    check(await page.getByRole("button", { name: "Reset", exact: true }).isDisabled(), `${name}: ... and Reset is off at the defaults`);
 
     await segment(page, "EMG");
     check((await asked(page, "streams")) === 9, `${name}: EMG asks @streams 9 (voice + EMG)`);
@@ -132,10 +235,10 @@ async function run(name, viewport, opts = {}) {
     check(await page.evaluate(() => brazo.state().log.some((l) => l.text.startsWith("# emg: clench"))), `${name}: a clench is reported`);
     await shot("emg");
 
-    await page.getByRole("button", { name: "Save settings" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
     await sleep(400);
     await shot("save", false);
-    await page.getByRole("button", { name: /^(Free the hand and save|Save)$/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^(Free the hand and save|Save)$/ }).click();
     await sleep(800);
     check((await lastReply(page, "save")) === "OK save", `${name}: save (after freeing the hand) answers OK save`);
     await page.getByRole("switch", { name: "EMG input" }).click();
@@ -173,12 +276,32 @@ async function run(name, viewport, opts = {}) {
     await page.evaluate(() => scrollTo(0, 0));
     await sleep(3000);
     await shot("homing", !phone);
+
+    const frees = async () => (await sent(page)).filter((l) => l === "free").length;
+    const before = await frees();
+    await page.getByRole("button", { name: "Free", exact: true }).click();
+    await sleep(400);
+    check(await dialogs(page) === 1 && (await frees()) === before, `${name}: the hand's Free asks first`);
+    await shot("free", false);
+    await pull(page, 50, phone, 3);
+    check(await dialogs(page) === 0, `${name}: ... a quick flick down closes the sheet`);
+    await page.getByRole("button", { name: "Free", exact: true }).click();
+    await sleep(400);
+    await page.mouse.click(viewport.width / 2, 30);
+    await sleep(300);
+    check(await dialogs(page) === 0 && (await frees()) === before, `${name}: ... so does a tap outside it`);
+    await page.getByRole("button", { name: "Free", exact: true }).click();
+    await sleep(400);
+    await page.getByRole("dialog").getByRole("button", { name: "Free" }).click();
+    await sleep(600);
+    check((await frees()) === before + 1 && (await lastReply(page, "free")) === "OK free", `${name}: ... then sends free`);
   }
   check(errors.length === 0, `${name}: no console errors${errors.length ? `: ${errors.join(" | ")}` : ""}`);
   await context.close();
 }
 
 await run("phone", { width: 390, height: 844 });
+await run("s24", { width: 411, height: 780 });
 await run("desktop", { width: 1280, height: 800 });
 await run("phone-light", { width: 390, height: 844 }, { light: true });
 await run("desktop-light", { width: 1280, height: 800 }, { light: true });
@@ -237,6 +360,7 @@ if (!process.argv.includes("--no-build")) {
   await page.getByRole("button", { name: /Demo/ }).click();
   await sleep(2500);
   check(await page.evaluate(() => brazo.state().link.state === "connected"), "production build, offline: the demo runs");
+  check(await page.evaluate(() => scrollY) === 0, "production build: connected from the Hand view's buttons, it is back at the top");
   await page.screenshot({ path: `${SHOTS}/phone-offline-demo.png` });
   await context.close();
   pv.httpServer.close();

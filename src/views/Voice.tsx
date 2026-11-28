@@ -169,8 +169,8 @@ function Level() {
       <div className="meter-scale"><span>{DB_LO}</span><span>−50</span><span>{DB_HI} dBFS</span></div>
       <div className="legend">
         <span><i className="tick" style={{ color: "var(--muted)" }} />noise floor <b className="num">{fmt(v?.noise)}</b></span>
-        <span><i className="tick dotted" />+10 dB: a word must peak above it</span>
-        <span><i className="tick" style={{ color: "var(--fg)" }} />peak, last 1 s <b className="num">{fmt(v?.peak)}</b></span>
+        <span><i className="tick dotted" />+10 dB</span>
+        <span><i className="tick" style={{ color: "var(--fg)" }} />peak <b className="num">{fmt(v?.peak)}</b></span>
       </div>
     </section>
   );
@@ -189,10 +189,7 @@ function Wake() {
         <circle cx="22" cy="22" r={r} fill="none" strokeWidth="4" className="ring-fg" strokeLinecap="round"
           strokeDasharray={len} strokeDashoffset={len * (1 - Math.min(runs / 19, 1))} transform="rotate(-90 22 22)" />
       </svg>
-      <div>
-        <div style={{ fontWeight: 650 }}>{runs ? <>Listening <span className="num">{left.toFixed(1)} s</span></> : "Asleep"}</div>
-        <div className="note small">{runs ? "a command word now acts" : "say “computer” to wake it; “stop” always acts"}</div>
-      </div>
+      <div style={{ fontWeight: 650 }}>{runs ? <>Listening <span className="num">{left.toFixed(1)} s</span></> : "Asleep"}</div>
     </div>
   );
 }
@@ -234,23 +231,21 @@ export function Voice() {
             <Wake />
           </div>
           <Reply cmd={cmd} />
-          {!on && known && <p className="note small">Off: it still listens and reports, it doesn't act.</p>}
         </section>
         <section className="card">
-          <div className="card-head"><h2>Spectrogram</h2><span className="grow" /><span className="label">what the network hears</span></div>
+          <div className="card-head"><h2>Spectrogram</h2></div>
           <Spectrogram />
-          <div className="axis-row"><span>−5 s</span><span>40 log-mel bands, 20 ms frames</span><span>now</span></div>
+          <div className="axis-row"><span>−5 s</span><span>now</span></div>
         </section>
         <Level />
       </div>
       <div className="stack">
         <section className="card">
-          <div className="card-head"><h2>Words</h2><span className="grow" /><span className="label">probability, %</span></div>
+          <div className="card-head"><h2>Words</h2><span className="grow" /><span className="label">%</span></div>
           <Probabilities run={cmd.run} threshold={vThr ?? sThr} />
-          <p className="note small" style={{ marginTop: 10 }}>A word counts when the mean of two runs passes the threshold. Drag it.</p>
         </section>
         <Heard />
-        <SaveCard />
+        <SaveCard names={["voice_threshold"]} />
       </div>
     </div>
   );

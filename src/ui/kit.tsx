@@ -4,17 +4,73 @@ import { send } from "../conn";
 import { type LogLine, useApp } from "../store";
 import { Icon } from "./icons";
 
+// While a sheet is open the page behind it does not scroll (html.locked).
+let sheetsOpen = 0;
+
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  // where the pull started, how far down it is, and [time, dy] of its last 100 ms (for a flick)
+  const drag = useRef<{ y: number; dy: number; trail: [number, number][] } | null>(null);
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   }, [onClose]);
+  useEffect(() => {
+    if (sheetsOpen++ === 0) document.documentElement.classList.add("locked");
+    return () => {
+      if (--sheetsOpen === 0) document.documentElement.classList.remove("locked");
+    };
+  }, []);
+
+  // Pulled down by its head (the grab handle and the title), the sheet follows the finger and the
+  // scrim lightens; let go past 80 px or flicked down, it slides away and closes, else it springs back.
+  const follow = (dy: number, ease: boolean) => {
+    const s = box.current;
+    const scrim = s?.parentElement;
+    if (!s || !scrim) return;
+    const t = ease ? "0.22s cubic-bezier(0.2, 0.8, 0.2, 1)" : "0s";
+    s.style.transition = `transform ${t}`;
+    s.style.transform = dy > 0 ? `translateY(${dy}px)` : "";
+    scrim.style.transition = `background-color ${t}`;
+    scrim.style.setProperty("--pull", Math.min(dy / s.offsetHeight, 1).toFixed(3));
+  };
+  const letGo = (close: boolean) => {
+    drag.current = null;
+    if (!close) return follow(0, true);
+    follow((box.current?.offsetHeight ?? 400) + 24, true);
+    setTimeout(onClose, 200);
+  };
   return (
     <div className="scrim" onClick={onClose}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
-        <div className="grabber" />
-        <h2>{title}</h2>
+      <div ref={box} className="sheet" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        <div
+          className="sheet-head"
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            drag.current = { y: e.clientY, dy: 0, trail: [[e.timeStamp, 0]] };
+          }}
+          onPointerMove={(e) => {
+            const d = drag.current;
+            if (!d) return;
+            d.dy = Math.max(0, e.clientY - d.y);
+            d.trail.push([e.timeStamp, d.dy]);
+            while (d.trail.length > 2 && e.timeStamp - d.trail[0][0] > 100) d.trail.shift();
+            follow(d.dy, false);
+          }}
+          onPointerUp={(e) => {
+            const d = drag.current;
+            if (!d) return;
+            const [t0, dy0] = d.trail[0];
+            const speed = (d.dy - dy0) / Math.max(e.timeStamp - t0, 1); // px/ms over the last 100 ms
+            letGo(d.dy > 80 || (d.dy > 12 && speed > 0.4));
+          }}
+          onPointerCancel={() => drag.current && letGo(false)}
+        >
+          <div className="grabber" />
+          <h2>{title}</h2>
+        </div>
         {children}
       </div>
     </div>
