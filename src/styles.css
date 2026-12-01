@@ -820,7 +820,7 @@ button.chip {
   display: block;
 }
 
-/* measured (solid) and target (ghost): the twin, and the finger bars right below */
+/* measured (solid), target (ghost) and contact (red tips): the twin, and the finger bars right below */
 .hand-legend {
   display: flex;
   gap: 18px;
@@ -846,6 +846,11 @@ button.chip {
 .hand-legend i.ghost {
   background: var(--accent);
   opacity: 0.75;
+}
+
+.hand-legend i.contact {
+  width: 8px;
+  background: rgb(242 84 89); /* the twin's red fingertip (src/twin/servos.ts) */
 }
 
 .sketch {

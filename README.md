@@ -80,9 +80,10 @@ caches the app shell; `hand.config.json` is always fetched fresh when online).
 
 - **Hand**: what the hand does, as one word (the e-ink screen's: NO POWER, HOMING, CLOSING,
   OPENING, GRIPPING, CHECK HAND, HOLDING, OPEN, MOTORS OFF) over the twin (solid at the measured
-  angles, a translucent ghost at the targets, fingertips coloured by the torque on the object);
+  angles, a translucent ghost at the targets; a fingertip flashes red three times when its finger
+  finds an object, then stays red while it grips, grey otherwise);
   Close (`grab`), Open (`release`), STOP (`stop`), Homeall and Free (`free`: torque off; each asks
-  first); then the measured / target legend, a bar per servo (% of its closed limit, a tick at the
+  first); then the measured / target / contact legend, a bar per servo (% of its closed limit, a tick at the
   target) and the grip (`grip x.xx` when released, up to `grip_max`). On a phone the twin is sized
   so that it and the buttons fill the first screen. The connection chip opens the link's details:
   the ESP32's status (Teensy alive, queued commands, bad I2C packets, MTU, uptime). Sheets close
@@ -145,7 +146,6 @@ palm toward +z, thumb toward +x.
   palm side first. A finger's joints bend in proportion to its servo's closure (angle / closed
   limit). The numbers come from the CAD (the script below prints them).
 - `palm`, the radii: only for the drawn stand-in hand.
-- `colors.fingertipMaxNm`: the torque on the object that turns a fingertip red.
 - `model`: the CAD (`public/hand.glb`), or `null` for the drawn hand:
 
 ```json

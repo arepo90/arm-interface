@@ -4,7 +4,7 @@ import { Component, type CSSProperties, type ReactNode, Suspense, lazy, useEffec
 import { ACTIONS, DO_CHECK_HAND, DO_CLOSING, DO_GRIPPING, DO_HOMING, DO_MOTORS_OFF, DO_NO_POWER, DO_OPENING } from "../link";
 import { useApp } from "../store";
 import { type HandConfig, fingersOf, useConfig } from "../twin/config";
-import { servoFrame, torqueRgb } from "../twin/servos";
+import { servoFrame, tipRgb } from "../twin/servos";
 import { Sketch } from "../twin/Sketch";
 import { Icon } from "../ui/icons";
 import { Reply, cap, fmt, useAsk, useCommand, useLive, useRaf } from "../ui/kit";
@@ -70,12 +70,13 @@ function Hero({ config }: { config: HandConfig }) {
   );
 }
 
-// For the twin (solid, ghost) and the bars below (fill, target tick).
+// For the twin (solid, ghost, red tips) and the bars below (fill, target tick, tip dot).
 function Legend() {
   return (
     <div className="hand-legend" aria-label="Legend">
       <span><i />measured</span>
       <span><i className="ghost" />target</span>
+      <span><i className="contact" />contact</span>
     </div>
   );
 }
@@ -95,7 +96,7 @@ function FingerBars({ config }: { config: HandConfig }) {
       if (fill.current[n]) fill.current[n]!.style.width = `${c}%`;
       if (tip.current[n]) {
         tip.current[n]!.style.left = `${c}%`;
-        const [r, gr, b] = torqueRgb(s.object, config.colors.fingertipMaxNm);
+        const [r, gr, b] = tipRgb(s.contactMs);
         tip.current[n]!.style.background = `rgb(${r * 255 | 0},${gr * 255 | 0},${b * 255 | 0})`;
       }
       if (target.current[n]) {

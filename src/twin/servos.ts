@@ -1,7 +1,7 @@
 // Each servo's closure now (interpolated), measured and target, for the twin, its 2D fallback and
 // the finger bars.
 import { track } from "../buffers";
-import { SF_HOMED } from "../link";
+import { MODES, SF_HOMED } from "../link";
 import { useApp } from "../store";
 import type { FingerConfig, HandConfig } from "./config";
 
@@ -9,16 +9,18 @@ export interface ServoFrame {
   closure: number; // angle / closed limit
   target: number; // the target's, where it means something; else the closure
   gap: number; // target - angle, deg
-  object: number; // torque on the object, N*m
+  contactMs: number; // since the finger found an object (its grip began), ms; -1 while not gripping
   homed: boolean;
 }
 
-// Modes whose theta_d is a target (hold, cal, approach, grip, release, track, find), and those
-// where the torque on the object means something (hold, torque, approach, grip, track).
+// Modes whose theta_d is a target (hold, cal, approach, grip, release, track, find).
 const TARGET = [1, 5, 6, 7, 8, 9, 10];
-const OBJECT = [1, 4, 6, 7, 9];
+const GRIP = MODES.indexOf("grip");
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
+
+// When each servo's grip began (performance.now()), while it grips.
+const gripSince = new Map<number, number>();
 
 export function servoFrame(config: HandConfig, id: number): ServoFrame {
   const t = useApp.getState().t;
@@ -30,11 +32,15 @@ export function servoFrame(config: HandConfig, id: number): ServoFrame {
   const deg = sample?.deg[i] ?? 0;
   const mode = sample?.mode[i] ?? -1;
   const ref = TARGET.includes(mode) ? sample!.ref[i] : deg;
+  const now = performance.now();
+  if (!st || st.link !== 2 || st.mode !== GRIP) gripSince.delete(id);
+  else if (!gripSince.has(id)) gripSince.set(id, now);
+  const since = gripSince.get(id);
   return {
     closure: clamp(deg / limit, -0.1, 1.3),
     target: clamp(ref / limit, -0.1, 1.6),
     gap: ref - deg,
-    object: st && st.link === 2 && OBJECT.includes(st.mode) ? Math.max(st.object, 0) : 0,
+    contactMs: since === undefined ? -1 : now - since,
     homed: !!st && (st.flags & SF_HOMED) !== 0,
   };
 }
@@ -45,13 +51,17 @@ export function jointAngles(f: FingerConfig, closure: number): number[] {
   return f.joints.map((j) => closure * j.maxDeg * DEG);
 }
 
-// Torque on the object -> fingertip colour: grey, amber, red at max.
-const STOPS = [[0.72, 0.75, 0.8], [0.96, 0.65, 0.14], [0.95, 0.33, 0.35]];
-export function torqueRgb(nm: number, max: number): [number, number, number] {
-  const f = clamp(nm / (max || 1), 0, 1) * 2;
-  const k = Math.min(Math.floor(f), 1);
-  const a = STOPS[k];
-  const b = STOPS[k + 1];
-  const u = f - k;
-  return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
+// Fingertip colour: grey; when the finger finds an object it flashes red three times, then stays
+// red while it grips (until it lets go or opens). The torque on the object is too noisy to colour
+// by (friction and the spring tables' errors: 0.1-0.3 N*m in free motion).
+const GREY: readonly [number, number, number] = [0.72, 0.75, 0.8];
+const RED: readonly [number, number, number] = [0.95, 0.33, 0.35];
+const FLASH_MS = 200; // each flash on, then off
+const FLASHES = 3;
+export function tipRed(contactMs: number): boolean {
+  if (contactMs < 0) return false;
+  return contactMs >= 2 * FLASHES * FLASH_MS || Math.floor(contactMs / FLASH_MS) % 2 === 0;
+}
+export function tipRgb(contactMs: number): readonly [number, number, number] {
+  return tipRed(contactMs) ? RED : GREY;
 }

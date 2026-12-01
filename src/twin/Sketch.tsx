@@ -3,7 +3,7 @@
 import { useMemo, useRef } from "react";
 import { useRaf } from "../ui/kit";
 import type { FingerConfig, HandConfig } from "./config";
-import { jointAngles, servoFrame, torqueRgb } from "./servos";
+import { jointAngles, servoFrame, tipRgb } from "./servos";
 
 const SCALE = 900; // px per m
 
@@ -43,7 +43,7 @@ export function Sketch({ config }: { config: HandConfig }) {
       if (tip) {
         tip.setAttribute("cx", pts[0]);
         tip.setAttribute("cy", pts[1]);
-        const [r, g, b] = torqueRgb(s.object, config.colors.fingertipMaxNm);
+        const [r, g, b] = tipRgb(s.contactMs);
         tip.setAttribute("fill", `rgb(${r * 255},${g * 255},${b * 255})`);
       }
     });

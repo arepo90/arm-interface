@@ -49,8 +49,6 @@
     }
   ],
 
-  "colors": { "_about": "Fingertip colour by torque on the object: grey, amber, red at fingertipMaxNm.", "fingertipMaxNm": 0.8 },
-
   "model": {
     "_about": "The CAD (public/hand.glb, made by tools/cad_to_glb.py): one node per finger segment, its origin on its joint, x its joint axis (a positive turn bends it toward the palm). null draws the stand-in hand.",
     "url": "hand.glb",

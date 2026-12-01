@@ -33,7 +33,6 @@ export interface HandConfig {
   view?: { center: Vec3; size: number }; // what the camera frames: a box `size` m tall around `center`
   palm: { size: Vec3; center: Vec3; radius?: number };
   fingers: FingerConfig[];
-  colors: { fingertipMaxNm: number };
   model: ModelConfig | null;
 }
 

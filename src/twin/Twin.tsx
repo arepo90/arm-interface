@@ -1,14 +1,14 @@
 // The digital twin: the hand at the measured angles (solid), a ghost at the targets theta_d (faded
-// in with the gap), the fingertips coloured by the torque on the object. Loaded lazily (three.js is
-// most of the bundle); it renders only while on screen and the page is visible. Drag sideways to
-// turn it.
+// in with the gap), the fingertips red on a contact (three flashes, then while gripping). Loaded
+// lazily (three.js is most of the bundle); it renders only while on screen and the page is visible.
+// Drag sideways to turn it.
 import { Canvas, useFrame, useLoader } from "@react-three/fiber";
 import { Component, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { FingerConfig, HandConfig } from "./config";
-import { type ServoFrame, jointAngles, servoFrame, torqueRgb } from "./servos";
+import { type ServoFrame, jointAngles, servoFrame, tipRed, tipRgb } from "./servos";
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
 const cssColor = (name: string, fallback: string) =>
@@ -41,10 +41,10 @@ function frames(config: HandConfig) {
 // The ghost shows where a finger is going, so it fades in only once the target is a few degrees away.
 const ghostFade = (s: ServoFrame | undefined) => clamp((Math.abs(s?.gap ?? 0) - 3) / 8, 0, 1);
 
-function setTip(m: THREE.MeshStandardMaterial, nm: number, max: number) {
-  const [r, g, b] = torqueRgb(nm, max);
+function setTip(m: THREE.MeshStandardMaterial, contactMs: number) {
+  const [r, g, b] = tipRgb(contactMs);
   m.color.setRGB(r, g, b, THREE.SRGBColorSpace);
-  m.emissive.setRGB(r, g, b, THREE.SRGBColorSpace).multiplyScalar(nm > 0.05 ? 0.3 : 0);
+  m.emissive.setRGB(r, g, b, THREE.SRGBColorSpace).multiplyScalar(tipRed(contactMs) ? 0.3 : 0);
 }
 
 // One finger: nested joint groups, a capsule per segment (its round ends make the knuckles).
@@ -87,7 +87,7 @@ function ProceduralHand({ config, ghost }: { config: HandConfig; ghost: boolean 
         const fade = ghostFade(s);
         m.opacity = 0.32 * fade;
         m.visible = fade > 0;
-      } else setTip(m, s?.object ?? 0, config.colors.fingertipMaxNm);
+      } else setTip(m, s?.contactMs ?? -1);
     });
   });
 
@@ -162,7 +162,7 @@ function ModelHand({ config }: { config: HandConfig }) {
       const fade = ghostFade(s);
       rig.ghostMats[n].opacity = 0.32 * fade;
       rig.ghostMats[n].visible = fade > 0;
-      for (const m of rig.tips[n]) setTip(m, s?.object ?? 0, config.colors.fingertipMaxNm);
+      for (const m of rig.tips[n]) setTip(m, s?.contactMs ?? -1);
     });
   });
 
