@@ -207,10 +207,11 @@ How it finds the frame and the joints:
 
 Joint limits (`maxDeg`, the bend at closure 1): the script turns each link about its pivot until
 it touches the part before (the palm or the proximal segment; hinges left out): fingers at
-98-103°, the thumb at 80-82°. The config uses a few degrees less: **95° per finger joint, 75° per
-thumb joint**. At closure 1 the fingers make a fist with the tips on the palm, and the thumb folds
-up over the index and middle fingers. The real tendon may bend the two joints unevenly; the twin
-bends them in proportion.
+98-103°, the thumb at 80-82°. The config uses less: **75° per finger joint, 55° per thumb joint**
+(2026-11-30; 95° / 75° before, a tight fist): the real hand at its closed limits (the calibration's
+current limit) is never a closed fist. At closure 1 the fingers curl in with the tips short of the
+palm, and the thumb lies across in front of the index and middle fingers. The real tendon may bend
+the two joints unevenly; the twin bends them in proportion.
 
 `test/model.test.ts` checks the model against the config: every link exists in the right tree,
 each pivot sits where its two parts meet (within 6 mm), a positive turn moves each fingertip toward

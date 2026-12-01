@@ -1,7 +1,7 @@
 {
   "_about": "The twin's geometry and which finger(s) each servo drives. Edit, then reload the page (no rebuild). Lengths in metres, angles in degrees. Hand frame: wrist at the origin, fingers along +y, palm facing +z, thumb toward +x. See README.md, 'The twin'.",
 
-  "_geometry": "From the CAD (tools/cad_to_glb.py prints these): base = a finger's first joint, points = its first segment's direction, curls = the way it bends, joints = its two segments, palm side first. maxDeg = the bend at closure 1, a few degrees short of where the segments touch (fingers 98-103, thumb 80-82). The palm box and the radii only draw the stand-in hand used when hand.glb fails to load.",
+  "_geometry": "From the CAD (tools/cad_to_glb.py prints these): base = a finger's first joint, points = its first segment's direction, curls = the way it bends, joints = its two segments, palm side first. maxDeg = the bend at closure 1: 75 per finger joint, 55 per thumb joint, short of a fist (where the segments touch: fingers 98-103, thumb 80-82), as the real hand at its closed limits (2026-11-30, the user). The palm box and the radii only draw the stand-in hand used when hand.glb fails to load.",
 
   "_mapping": "CONFIRMED by the user (2026-11-26): M1 thumb, M2 index + middle, M3 ring + little. 'servo' per finger says which servo drives it.",
 
@@ -21,31 +21,31 @@
       "name": "thumb", "servo": 1,
       "base": [0.0314, 0.0705, 0.0541], "points": [0.068, 0.175, 0.982], "curls": [-0.057, 0.984, -0.171],
       "radius": 0.0147,
-      "joints": [{ "length": 0.0337, "maxDeg": 75 }, { "length": 0.0549, "maxDeg": 75 }]
+      "joints": [{ "length": 0.0337, "maxDeg": 55 }, { "length": 0.0549, "maxDeg": 55 }]
     },
     {
       "name": "index", "servo": 2,
       "base": [0.0513, 0.1493, -0.0244], "points": [0.122, 0.992, 0.013], "curls": [-0.062, -0.006, 0.998],
       "radius": 0.0107,
-      "joints": [{ "length": 0.0401, "maxDeg": 95 }, { "length": 0.0496, "maxDeg": 95 }]
+      "joints": [{ "length": 0.0401, "maxDeg": 75 }, { "length": 0.0496, "maxDeg": 75 }]
     },
     {
       "name": "middle", "servo": 2,
       "base": [0.0202, 0.1524, -0.0283], "points": [0.052, 0.999, 0.012], "curls": [-0.019, -0.011, 1.0],
       "radius": 0.0103,
-      "joints": [{ "length": 0.0417, "maxDeg": 95 }, { "length": 0.0562, "maxDeg": 95 }]
+      "joints": [{ "length": 0.0417, "maxDeg": 75 }, { "length": 0.0562, "maxDeg": 75 }]
     },
     {
       "name": "ring", "servo": 3,
       "base": [-0.009, 0.1497, -0.0288], "points": [-0.07, 0.998, 0.01], "curls": [0.016, -0.009, 1.0],
       "radius": 0.0097,
-      "joints": [{ "length": 0.0393, "maxDeg": 95 }, { "length": 0.0492, "maxDeg": 95 }]
+      "joints": [{ "length": 0.0393, "maxDeg": 75 }, { "length": 0.0492, "maxDeg": 75 }]
     },
     {
       "name": "little", "servo": 3,
       "base": [-0.0367, 0.1439, -0.0284], "points": [-0.104, 0.994, -0.035], "curls": [0.065, 0.042, 0.997],
       "radius": 0.0091,
-      "joints": [{ "length": 0.0306, "maxDeg": 95 }, { "length": 0.0383, "maxDeg": 95 }]
+      "joints": [{ "length": 0.0306, "maxDeg": 75 }, { "length": 0.0383, "maxDeg": 75 }]
     }
   ],
 
