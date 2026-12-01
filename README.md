@@ -258,7 +258,8 @@ The protocol is `../teensy_reg/src/hand_link.h` (the contract) and the Teensy's 
 - `npm run e2e`: headless Chromium with WebGL on SwiftShader, the demo at 390 × 844, 411 × 780 (a
   Galaxy S24 FE in Chrome, `s24-*.png`) and 1280 × 800, dark and light: every view and segment, the
   `@period` / `@streams` each one sends, the Hand view's order and the twin with the buttons on the
-  first screen, sheets locking the page and pulled down by their handle (touch on the phones, the
+  first screen, the page at the screen's width again after a turn to landscape and back (not zoomed
+  out), sheets locking the page and pulled down by their handle (touch on the phones, the
   mouse on the laptop; a short pull springs back, a flick closes), dragging the voice and elbow
   thresholds (`set ...` answered `OK set`), the elbow's Reset, the EMG switch and a clench reported,
   the EMG lines on the chart near the signal, dragged (clench stopped above relax), Set relaxed /
@@ -267,4 +268,7 @@ The protocol is `../teensy_reg/src/hand_link.h` (the contract) and the Teensy's 
   fallback without WebGL; a GLB model through `?config=`; the CAD twin in four poses (`cad-*.png`) and
   the drawn hand when `hand.glb` fails; the production build opening offline.
   Screenshots: `docs/screenshots/`.
-- Not yet: a real phone, the real ESP32 and Teensy (the phone link has run on the PC only).
+- On the hardware (2026-11-27): BLE through the display's ESP32 to the Teensy, from the user's
+  Samsung Galaxy S24 FE in Chrome (MTU 517, auto-reconnect) and from the laptop through
+  `tools/ble_bridge.py`: every stream, and commands incl. a `homeall` from the phone
+  (`../teensy_reg/ARCHITECTURE.md` §7, "On the hardware (2026-11-27)").

@@ -733,11 +733,15 @@ button.chip {
   }
 }
 
+/* The box sets the canvas's width (three.js sizes it in px), never the other way round: else one
+   wider moment (the phone turned to landscape, or opened so) stays, the page stays that wide and
+   Chrome zooms it out. */
 .twin {
   height: min(78vw, 360px);
   min-height: 260px;
   touch-action: pan-y;
   cursor: grab;
+  contain: inline-size;
 }
 
 .hero .twin {
@@ -760,6 +764,7 @@ button.chip {
 
 @media (max-width: 899px) {
   .hand-view {
+    grid-template-columns: minmax(0, 1fr);
     padding-top: 6px;
   }
 

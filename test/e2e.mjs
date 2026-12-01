@@ -1,7 +1,7 @@
 // End to end, in headless Chromium (WebGL on SwiftShader), on the demo: every view and segment at a
 // phone's 390 x 844, the user's Galaxy S24 FE (411 x 780 with Chrome's address bar) and a laptop's
 // 1280 x 800, the "@period" / "@streams" each view asks for, the Hand view's layout (the twin and the
-// controls on the first screen), sheets pulled down by their handle (finger or mouse) with the page
+// controls on the first screen; the screen's width again after a turn to landscape), sheets pulled down by their handle (finger or mouse) with the page
 // behind kept still, a threshold dragged on each input (EMG: both lines, and Set relaxed / Set
 // clenched), reset and save, the light theme, the 2D fallback without WebGL, no console errors; the
 // CAD model (public/hand.glb) in four poses, and the drawn hand when it fails to load; then the
@@ -126,6 +126,15 @@ async function run(name, viewport, opts = {}) {
     } else {
       check(actions.x > hero.x + hero.width && below(actions, legend) && below(legend, fingers), `${name}: the twin on the left, the controls, the legend and the fingers on the right`);
     }
+  }
+  if (phone) {
+    // the twin's canvas must not keep the landscape width (the page would stay wide, zoomed out)
+    await page.setViewportSize({ width: viewport.height, height: viewport.width });
+    await sleep(800);
+    await page.setViewportSize(viewport);
+    await sleep(800);
+    const fits = await page.evaluate((w) => innerWidth === w && document.documentElement.scrollWidth <= w && visualViewport.scale === 1, viewport.width);
+    check(fits, `${name}: after a turn to landscape and back, the page is the screen's width (not zoomed out)`);
   }
   check(await page.getByRole("button", { name: "Close", exact: true }).count() === 1 && await page.getByRole("button", { name: "Open", exact: true }).count() === 1,
     `${name}: the main buttons read Close and Open`);
