@@ -20,7 +20,7 @@ export interface FingerConfig {
   joints: Joint[];
 }
 
-// The CAD later (STEP -> GLB): one node per link, its origin on its joint. See README.md.
+// The CAD (STEP -> GLB, tools/cad_to_glb.py): one node per link, its origin on its joint. See README.md.
 export interface ModelConfig {
   url: string; // relative to the page, e.g. "hand.glb" in public/
   scale?: number; // to metres (0.001 for a model in mm)
@@ -30,6 +30,7 @@ export interface ModelConfig {
 
 export interface HandConfig {
   servos: Record<string, { closedDeg: number }>;
+  view?: { center: Vec3; size: number }; // what the camera frames: a box `size` m tall around `center`
   palm: { size: Vec3; center: Vec3; radius?: number };
   fingers: FingerConfig[];
   colors: { fingertipMaxNm: number };

@@ -3,8 +3,9 @@
 // 1280 x 800, the "@period" / "@streams" each view asks for, the Hand view's layout (the twin and the
 // controls on the first screen), sheets pulled down by their handle (finger or mouse) with the page
 // behind kept still, a threshold dragged on each input (EMG: both lines, and Set relaxed / Set
-// clenched), reset and save, the light theme, the 2D fallback without WebGL, no console errors; then
-// the production build offline (service worker).
+// clenched), reset and save, the light theme, the 2D fallback without WebGL, no console errors; the
+// CAD model (public/hand.glb) in four poses, and the drawn hand when it fails to load; then the
+// production build offline (service worker).
 // Screenshots go to docs/screenshots/.
 // node test/e2e.mjs [--no-build]
 import { mkdirSync, readFileSync } from "node:fs";
@@ -168,7 +169,10 @@ async function run(name, viewport, opts = {}) {
       await swipe(page, viewport.width / 2, s.y + s.height - 120, -300); // the sheet's body
       check(await dialogs(page) === 1 && await page.evaluate(() => scrollY) === 0, `${name}: ... a finger on it or around it doesn't scroll the page`);
       const cdp = await swipe(page, viewport.width / 2, s.y + 20, 60, true);
-      check(await page.locator(".sheet").evaluate((e) => e.style.transform) === "translateY(60px)", `${name}: the sheet follows a finger on its handle`);
+      // Chromium hands over touch moves with the frames, and a frame is slow here (the CAD twin on
+      // SwiftShader): the last move may land a frame later.
+      const follows = () => document.querySelector(".sheet").style.transform === "translateY(60px)";
+      check(await page.waitForFunction(follows, null, { timeout: 2000 }).then(() => true, () => false), `${name}: the sheet follows a finger on its handle`);
       await sleep(300); // held still: no flick
       await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
       await cdp.detach();
@@ -381,6 +385,68 @@ await run("desktop-light", { width: 1280, height: 800 }, { light: true });
   await sleep(6000);
   check(await page.locator(".twin canvas").count() === 1 && problems.length === 0, `a GLB model with named links drives the twin${problems.length ? `: ${problems.join(" | ")}` : ""}`);
   await page.screenshot({ path: `${SHOTS}/phone-cad-glb.png` });
+  await context.close();
+}
+
+// The hand's CAD (public/hand.glb): it loads with every link found; each servo at closure 0, 0.5
+// and 1, and M1 closed / M2 half / M3 open, from the front (the palm) and the side (the little
+// finger's). The demo's bottle goes at "point" (29 s into its script); then its inputs are turned
+// off and `move` sets the servos. Screenshots cad-*.png.
+{
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1.5, colorScheme: "dark" });
+  const page = await context.newPage();
+  const problems = [];
+  page.on("console", (m) => (m.type() === "error" || /not found|3D model|built-in config/.test(m.text())) && problems.push(m.text()));
+  page.on("pageerror", (e) => problems.push(e.message));
+  const start = Date.now();
+  const glb = page.waitForResponse(/hand\.glb$/);
+  await page.goto(`${base}?demo`);
+  const res = await glb;
+  const bytes = (await res.body()).length;
+  console.log(`     hand.glb: ${(bytes / 1e6).toFixed(2)} MB, fetched ${Date.now() - start} ms after the page was asked for (dev server)`);
+  await page.waitForFunction(() => brazo.state().log.some((l) => / point/.test(l.text)), null, { timeout: 45000 }).catch(() => {});
+  await page.evaluate(() => ["hall off", "voice off"].forEach((l) => brazo.send(l)));
+  const twin = page.locator(".hero .twin");
+  const view = async (yaw) => {
+    const b = await twin.boundingBox();
+    const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+    await page.mouse.dblclick(x, y); // back to the default turn, 0.55 rad
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 10; i++) await page.mouse.move(x + ((yaw - 0.55) / 0.012) * (i / 10), y);
+    await page.mouse.up();
+    await sleep(1500);
+  };
+  const poses = [["open", [0, 0, 0]], ["half", [0.5, 0.5, 0.5]], ["closed", [1, 1, 1]], ["mixed", [1, 0.5, 0]]];
+  let reached = 0;
+  for (const [name, c] of poses) {
+    await page.evaluate((c) => brazo.state().t.servos.forEach((s, k) => brazo.send(`move ${s.id} ${(c[k] * s.limit).toFixed(1)}`)), c);
+    const at = (c) => brazo.state().t.servos.every((s, k) => Math.abs(s.deg - c[k] * s.limit) < 2);
+    if (await page.waitForFunction(at, c, { timeout: 20000 }).then(() => true, () => false)) reached++;
+    await sleep(1000);
+    for (const [side, yaw] of name === "mixed" ? [["front", 0]] : [["front", 0], ["side", -Math.PI / 2]]) {
+      await view(yaw);
+      await twin.screenshot({ path: `${SHOTS}/cad-${name}-${side}.png` });
+    }
+  }
+  check(reached === poses.length, `the CAD twin: the servos reach each pose (${reached}/${poses.length})`);
+  check(await page.locator(".twin canvas").count() === 1 && problems.length === 0, `the CAD twin (hand.glb) loads with every link${problems.length ? `: ${problems.join(" | ")}` : ""}`);
+  await context.close();
+}
+
+// hand.glb failing to load: the drawn hand in its place (still 3D, not the sketch).
+{
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, colorScheme: "dark" });
+  await context.route("**/hand.glb", (r) => r.fulfill({ status: 404, body: "" }));
+  const page = await context.newPage();
+  const warned = [];
+  page.on("console", (m) => /3D model/.test(m.text()) && warned.push(m.text()));
+  await page.goto(`${base}?demo`);
+  await page.waitForFunction(() => brazo.state().t !== null);
+  await sleep(3000);
+  check(await page.locator(".twin canvas").count() === 1 && await page.locator(".sketch").count() === 0 && warned.length === 1,
+    "without hand.glb: the drawn hand instead, said in the console");
+  await page.locator(".hero .twin").screenshot({ path: `${SHOTS}/cad-fallback.png` });
   await context.close();
 }
 

@@ -3,7 +3,7 @@
 // most of the bundle); it renders only while on screen and the page is visible. Drag sideways to
 // turn it.
 import { Canvas, useFrame, useLoader } from "@react-three/fiber";
-import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Component, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -174,20 +174,38 @@ function ModelHand({ config }: { config: HandConfig }) {
   );
 }
 
-// The camera circles the hand at `yaw`, eased, framing it whatever the canvas' shape.
-function CameraRig({ yaw }: { yaw: { current: number } }) {
+// The model failing to load (a missing or bad hand.glb) leaves the drawn hand in its place.
+class ModelBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(e: Error) {
+    console.warn(`3D model: ${e.message}; drawing the hand instead`);
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+// The camera circles the hand at `yaw`, eased, framing config.view whatever the canvas' shape.
+function CameraRig({ yaw, view }: { yaw: { current: number }; view: NonNullable<HandConfig["view"]> }) {
   const cur = useRef(yaw.current);
   useFrame(({ camera }) => {
     cur.current += (yaw.current - cur.current) * 0.14;
     const cam = camera as THREE.PerspectiveCamera;
     const tan = Math.tan((cam.fov * Math.PI) / 360);
-    const r = Math.max(0.145 / tan, 0.125 / (tan * cam.aspect)) + 0.02;
+    const half = view.size / 2;
+    const r = Math.max(half / tan, (half * 0.86) / (tan * cam.aspect)) + 0.02;
     const a = cur.current;
-    cam.position.set(Math.sin(a) * r, 0.07 + r * 0.32, Math.cos(a) * r);
-    cam.lookAt(0, 0.075, 0);
+    const [x, y, z] = view.center;
+    cam.position.set(x + Math.sin(a) * r, y - 0.005 + r * 0.32, z + Math.cos(a) * r);
+    cam.lookAt(x, y, z);
   });
   return null;
 }
+
+const VIEW = { center: [0, 0.075, 0] as [number, number, number], size: 0.29 };
 
 export default function Twin({ config }: { config: HandConfig }) {
   const wrap = useRef<HTMLDivElement>(null);
@@ -208,6 +226,12 @@ export default function Twin({ config }: { config: HandConfig }) {
   }, []);
 
   const rim = useMemo(() => cssColor("--accent", "#5ac8fa"), []);
+  const drawn = (
+    <>
+      <ProceduralHand config={config} ghost={false} />
+      <ProceduralHand config={config} ghost />
+    </>
+  );
   return (
     <div
       ref={wrap}
@@ -230,18 +254,15 @@ export default function Twin({ config }: { config: HandConfig }) {
         <hemisphereLight args={["#eef3ff", "#1b1f27", 1.15]} />
         <directionalLight position={[0.4, 0.9, 0.7]} intensity={1.9} />
         <directionalLight position={[-0.6, 0.3, -0.5]} intensity={1.1} color={rim} />
-        <CameraRig yaw={yaw} />
+        <CameraRig yaw={yaw} view={config.view ?? VIEW} />
         <group rotation={[-0.12, 0, 0]}>
           {config.model ? (
-            <Suspense fallback={null}>
-              <ModelHand config={config} />
-            </Suspense>
-          ) : (
-            <>
-              <ProceduralHand config={config} ghost={false} />
-              <ProceduralHand config={config} ghost />
-            </>
-          )}
+            <ModelBoundary key={config.model.url} fallback={drawn}>
+              <Suspense fallback={null}>
+                <ModelHand config={config} />
+              </Suspense>
+            </ModelBoundary>
+          ) : drawn}
         </group>
       </Canvas>
     </div>

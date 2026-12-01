@@ -138,35 +138,93 @@ another). Lengths in metres, angles in degrees; hand frame: wrist at the origin,
 palm toward +z, thumb toward +x.
 
 - `servos.<id>.closedDeg`: the angle meaning "closed" until telemetry brings the closed limit.
+- `view`: what the camera frames, a box `size` m tall around `center`.
 - `fingers[]`: `servo` (which servo pulls it: **M1 thumb, M2 index + middle, M3 ring + little**,
-  confirmed), `base`, `points` (the open finger's direction), `curls` (the way the tip moves when
-  it starts closing), `radius`, `joints[]` (`length`, `maxDeg` at full closure). A finger's joints
-  bend in proportion to its servo's closure (angle / closed limit).
+  confirmed), `base` (its first joint), `points` (the open finger's direction), `curls` (the way
+  the tip moves when it starts closing), `radius`, `joints[]` (`length`, `maxDeg` at full closure),
+  palm side first. A finger's joints bend in proportion to its servo's closure (angle / closed
+  limit). The numbers come from the CAD (the script below prints them).
+- `palm`, the radii: only for the drawn stand-in hand.
 - `colors.fingertipMaxNm`: the torque on the object that turns a fingertip red.
-- `model`: `null` for the drawn hand, or the CAD:
+- `model`: the CAD (`public/hand.glb`), or `null` for the drawn hand:
 
 ```json
 "model": {
   "url": "hand.glb",
-  "scale": 0.001,
+  "scale": 1,
   "axis": [1, 0, 0],
-  "links": { "thumb": ["thumb_1", "thumb_2", "thumb_3"], "index": ["index_1", "index_2", "index_3"], "...": [] }
+  "links": { "thumb": ["thumb_1", "thumb_2"], "index": ["index_1", "index_2"], "...": [] }
 }
 ```
 
-To bring the CAD in: export it (STEP → glTF binary, e.g. with Blender or FreeCAD) with **one node
-per finger link, its origin on that link's joint**, the hand open as the rest pose; put the `.glb`
-in `public/`; name the nodes in `links` (per finger, from the palm out). Each link turns about
-`axis` (in its own frame) by its joint's angle on top of its pose in the file; the ghost is a copy
-of the fingers. `scale` 0.001 for a model in millimetres. A wrong node name is reported in the
-browser's console; the rest still works. The e2e test drives a generated GLB this way
-(`test/glb.mjs`). Without WebGL the app shows a 2D side view instead.
+Each link node turns about `axis` (in its own frame) by its joint's angle on top of its pose in
+the file (the open hand); the ghost is a copy of the fingers. A wrong node name is reported in the
+browser's console; the rest still works. If `hand.glb` does not load, the drawn hand takes its
+place (a warning in the console). Without WebGL the app shows a 2D side view instead.
+
+### The CAD model
+
+`public/hand.glb` comes from the SolidWorks assembly (`../arm_cad/Assem1.STEP`: the hand open, 21
+parts placed by mates, millimetres). After a new export, one command (in this folder) makes it
+again:
+
+```bash
+~/.cache/brazo-cad-venv/bin/python tools/cad_to_glb.py ~/brazo/arm_cad/Assem1.STEP
+```
+
+It takes ~15 s. That venv has cascadio (STEP → mesh), trimesh, fast_simplification and
+python-fcl (collision checks). It prints the frame, each joint, where the segments touch, the
+triangle counts and the numbers for `fingers[]`; copy those into `hand.config.json` if the
+geometry changed. Then `npm test` checks the model against the config (below).
+
+The parts, by name: `Palm`; per finger two segments and two hinges: thumb `F1-2` (proximal) +
+`F2` (distal), hinges `HF1` (palm to proximal) + `HF2` (proximal to distal); index `F3-4`, `F4`,
+`HF3`, `HF4`; middle 5-6; ring 7-8; little 9-10.
+
+How it finds the frame and the joints:
+
+- **Hinges.** Each hinge is an H-shaped flexure: two legs along the finger, held in both
+  segments, joined by a cross bar in the gap between them; on the back of the finger the bar grows
+  into a half disc (the stop that keeps the finger from bending backwards). The hinge part's own
+  axes (from its STEP file) are its box's edges: the one nearest the finger's direction is
+  *along*; of the other two the thinner is the *thickness* and the wider runs *across* the finger:
+  **the joint axis**. The palm side is the side away from the half disc (the tendon runs there).
+- **Pivot.** Along the finger: the middle of the cross bar (the middle of the gap). Toward the
+  palm: the edge where the two segments' end faces meet on the palm side (~6 mm in front of the
+  legs). As the finger bends, the gap closes there first and the segments then roll on that edge;
+  turning about the legs instead, the segments would run into each other at ~40°.
+- **Hand frame.** +y: the mean direction of the four fingers' proximal segments; +z: their mean
+  palm side; x = y × z (the script warns if the thumb is not on +x: a left hand). Origin: the
+  middle of the palm part's lowest end (its wrist end). Metres in the file (`scale` 1).
+- **Links.** Node tree `hand > palm > <finger>_1 > <finger>_2`. Each link's origin is on its
+  pivot; its x is the joint axis (a positive turn bends toward the palm), y along the segment, z
+  its palm side. A link holds its segment, the far half of the hinge it turns on and the near half
+  of the next hinge (each hinge is cut across the finger at its pivot, so the halves stay in
+  their segments when it bends); the palm holds the near halves of the first hinges.
+- **Size.** Tessellated at 0.3 mm / 0.5 rad, the palm cut down to ~29 k triangles and each segment
+  to ~4.3 k: ~75 k triangles, 1.5 MB (no Draco). One grey material, both sides drawn (the cut
+  hinges are open).
+
+Joint limits (`maxDeg`, the bend at closure 1): the script turns each link about its pivot until
+it touches the part before (the palm or the proximal segment; hinges left out): fingers at
+98-103°, the thumb at 80-82°. The config uses a few degrees less: **95° per finger joint, 75° per
+thumb joint**. At closure 1 the fingers make a fist with the tips on the palm, and the thumb folds
+up over the index and middle fingers. The real tendon may bend the two joints unevenly; the twin
+bends them in proportion.
+
+`test/model.test.ts` checks the model against the config: every link exists in the right tree,
+each pivot sits where its two parts meet (within 6 mm), a positive turn moves each fingertip toward
+the palm (+z; the thumb toward the fingers, +y), under 4 MB and 110 k triangles. The e2e test
+renders it in four poses (`docs/screenshots/cad-*.png`: open, half, closed, and M1 closed / M2
+half / M3 open; from the palm and from the little finger's side), and the drawn hand when
+`hand.glb` fails (`cad-fallback.png`). It also still drives a generated stand-in GLB through
+`?config=` (`test/glb.mjs`).
 
 ## Code
 
 ```
 index.html, vite.config.ts   the page; Vite (port 5174), vitest, and the service worker's file list
-public/                      hand.config.json, manifest, icons, Cloudflare's _headers
+public/                      hand.config.json, hand.glb (the CAD), manifest, icons, Cloudflare's _headers
 src/link.ts                  the protocol: frames -> numbers (and back, for the demo and tests), the stream parser
 src/transport.ts             Web Bluetooth (Nordic UART), the WebSocket bridge
 src/demo.ts                  the simulated hand (the same frames, the same answers to commands)
@@ -176,8 +234,8 @@ src/App.tsx, views/          the shell and the views
 src/ui/                      the small kit: sheets, switches, the live chart with draggable thresholds, a setting
 src/twin/                    the 3D twin (three.js, loaded lazily), its config, the 2D fallback
 src/sw.js                    the service worker (offline app shell)
-test/                        unit tests (vitest), e2e.mjs (Chromium), glb.mjs (a stand-in CAD model)
-tools/                       ble_bridge.py for the laptop (its own README)
+test/                        unit tests (vitest), e2e.mjs (Chromium), glb.mjs (a stand-in model), model.test.ts (the CAD model)
+tools/                       ble_bridge.py for the laptop (its own README); cad_to_glb.py, the CAD -> public/hand.glb
 ```
 
 The protocol is `../teensy_reg/src/hand_link.h` (the contract) and the Teensy's USB commands
@@ -196,6 +254,7 @@ The protocol is `../teensy_reg/src/hand_link.h` (the contract) and the Teensy's 
   (`make -C ../teensy_reg/test/main fixture`), and `sim.jsonl`, `tools/ble_bridge.py --sim`'s
   frames (`python3 -I tools/test_decode.py --write`): every field, and read back at MTU 23 / 185 / 247.
   `python3 -I tools/test_decode.py` checks the bridge's decoders on the same fixtures.
+  `test/model.test.ts`: `hand.glb` against `hand.config.json` (links, pivots, bend direction, size).
 - `npm run e2e`: headless Chromium with WebGL on SwiftShader, the demo at 390 × 844, 411 × 780 (a
   Galaxy S24 FE in Chrome, `s24-*.png`) and 1280 × 800, dark and light: every view and segment, the
   `@period` / `@streams` each one sends, the Hand view's order and the twin with the buttons on the
@@ -205,6 +264,7 @@ The protocol is `../teensy_reg/src/hand_link.h` (the contract) and the Teensy's 
   the EMG lines on the chart near the signal, dragged (clench stopped above relax), Set relaxed /
   Set clenched, its sliders and Reset,
   the save flow (`free`, `save`, `OK save`), a console command, Homeall, Free; no console errors; the 2D
-  fallback without WebGL; a GLB model through `?config=`; the production build opening offline.
+  fallback without WebGL; a GLB model through `?config=`; the CAD twin in four poses (`cad-*.png`) and
+  the drawn hand when `hand.glb` fails; the production build opening offline.
   Screenshots: `docs/screenshots/`.
 - Not yet: a real phone, the real ESP32 and Teensy (the phone link has run on the PC only).
